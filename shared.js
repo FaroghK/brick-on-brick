@@ -228,7 +228,9 @@ const DEFAULT_WORKERS = [
     rating: 4.92,
     phone: '+91 98111 22334',
     city: 'Bengaluru',
+    address: 'Indiranagar 12th Main, HAL 2nd Stage, Bangalore',
     isOnline: true,
+    adminPaused: false,
     isVerified: true,
     isBlocked: false,
     approvalStatus: 'approved',
@@ -241,7 +243,9 @@ const DEFAULT_WORKERS = [
     rating: 4.9,
     phone: '+91 98444 55667',
     city: 'Bengaluru',
+    address: 'Koramangala 4th Block, BDA Complex, Bangalore',
     isOnline: true,
+    adminPaused: false,
     isVerified: true,
     isBlocked: false,
     approvalStatus: 'approved',
@@ -254,7 +258,9 @@ const DEFAULT_WORKERS = [
     rating: 4.95,
     phone: '+91 98222 33445',
     city: 'Bengaluru',
+    address: 'HSR Layout Sector 2, 27th Main, Bangalore',
     isOnline: true,
+    adminPaused: false,
     isVerified: true,
     isBlocked: false,
     approvalStatus: 'approved',
@@ -267,7 +273,9 @@ const DEFAULT_WORKERS = [
     rating: 4.88,
     phone: '+91 98333 44556',
     city: 'Bengaluru',
+    address: 'Whitefield ITPL Main Rd, Brookefield, Bangalore',
     isOnline: true,
+    adminPaused: false,
     isVerified: true,
     isBlocked: false,
     approvalStatus: 'approved',
@@ -352,10 +360,41 @@ function canWorkerWork(w) {
   return Boolean(
     w &&
       !w.isBlocked &&
+      !w.adminPaused &&
       w.approvalStatus !== 'blocked' &&
       w.approvalStatus !== 'pending' &&
       w.isVerified !== false
   );
+}
+
+function workerMatchesKeywords(w, query) {
+  const trimmed = (query || '').trim().toLowerCase();
+  if (!trimmed) return true;
+  const cityText = `${w.city || ''} ${w.address || ''}`.toLowerCase();
+  const alias =
+    cityText.includes('bengaluru') || cityText.includes('bangalore')
+      ? 'bengaluru bangalore'
+      : '';
+  const haystack = [
+    w.id,
+    w.name,
+    w.specialty,
+    w.phone,
+    w.email,
+    w.city,
+    w.address,
+    alias,
+    (w.categories || []).join(' '),
+    w.isBlocked ? 'blocked' : '',
+    w.adminPaused ? 'paused offline' : '',
+    w.isOnline ? 'online' : 'offline',
+    w.approvalStatus,
+  ]
+    .join(' ')
+    .toLowerCase();
+
+  const tokens = trimmed.split(/[\s,]+/).filter(Boolean);
+  return tokens.every((t) => haystack.includes(t));
 }
 
 function getAuthUser() {

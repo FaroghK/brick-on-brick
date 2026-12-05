@@ -37,7 +37,8 @@
             <input id="regName" class="input" placeholder="Full Name (e.g. Suresh Verma)" />
             <input id="regPhone" class="input" placeholder="Mobile Number (+91 98765 43210)" value="+91 " />
             <input id="regEmail" class="input" placeholder="Google Email (optional, or use Google button below)" />
-            <input id="regCity" class="input" placeholder="City / Area" value="Bengaluru" />
+            <input id="regCity" class="input" placeholder="City" value="Bengaluru" />
+            <input id="regAddress" class="input" placeholder="Area / Street Address (e.g. Indiranagar 12th Main, Bangalore)" />
             <input id="regSpec" class="input" placeholder="Specialty (e.g. Mason, Waterproofing, AC Tech)" />
 
             <div>
@@ -155,6 +156,7 @@
         phone: document.getElementById('regPhone').value.trim(),
         email: document.getElementById('regEmail').value.trim(),
         city: document.getElementById('regCity').value.trim() || 'Bengaluru',
+        address: document.getElementById('regAddress').value.trim(),
         specialty: document.getElementById('regSpec').value.trim() || 'BOB Specialist',
         categories: Array.from(selectedSkills),
         rating: 5.0,
@@ -163,6 +165,7 @@
         longitude: 77.6408,
         isVerified: false,
         isOnline: false,
+        adminPaused: false,
         isBlocked: false,
         approvalStatus: 'pending',
         provider,
@@ -216,6 +219,10 @@
       if (w.isBlocked) {
         banner.innerHTML = `<div class="card" style="background:var(--danger); color:#fff; border-color:var(--danger);">
           <strong>BLOCKED BY ADMIN:</strong> ${w.name} is suspended and cannot go online or accept Brick on Brick jobs.
+        </div>`;
+      } else if (w.adminPaused) {
+        banner.innerHTML = `<div class="card" style="background:var(--elevated); border-color:var(--accent);">
+          <strong>WORK PAUSED BY OWNER:</strong> ${w.name} has been set Offline by Brick on Brick Admin. Contact Owner to resume.
         </div>`;
       } else if (w.approvalStatus === 'pending') {
         banner.innerHTML = `<div class="card" style="background:var(--elevated);">

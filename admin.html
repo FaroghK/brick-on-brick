@@ -85,12 +85,24 @@
             <div style="margin-bottom:12px;">
               <input id="wName" class="input" placeholder="Worker Name" style="margin-bottom:6px;" />
               <input id="wPhone" class="input" placeholder="Phone (+91...)" style="margin-bottom:6px;" />
+              <input id="wCity" class="input" placeholder="City (e.g. Bengaluru)" value="Bengaluru" style="margin-bottom:6px;" />
+              <input id="wAddr" class="input" placeholder="Area / Full Address" style="margin-bottom:6px;" />
               <input id="wSpec" class="input" placeholder="Specialty (e.g. Mason, AC Tech)" style="margin-bottom:6px;" />
               <select id="wCat">
                 <option value="masonry,waterproofing,tiling,renovation">Construction / Masonry / Tiling</option>
                 <option value="ac_appliance,electrician,plumber">AC / Electrician / Plumber</option>
                 <option value="cleaning,pest,carpenter,painting">Cleaning / Pest / Carpentry / Painting</option>
                 <option value="salon">Salon & Spa</option>
+              </select>
+            </div>
+            <div style="margin-bottom:10px; display:grid; gap:6px;">
+              <input id="workerSearchInput" class="input" placeholder="Search keywords (e.g. ramesh verma bangalore, phone, address)..." oninput="renderWorkers()" />
+              <select id="workerStatusFilter" onchange="renderWorkers()">
+                <option value="all">All Workers</option>
+                <option value="online">Online Only</option>
+                <option value="paused">Paused / Offline</option>
+                <option value="pending">Pending Approval</option>
+                <option value="blocked">Blocked Only</option>
               </select>
             </div>
             <div id="workersList"></div>
@@ -296,30 +308,76 @@
     }
 
     function renderWorkers() {
-      document.getElementById('workersList').innerHTML = workersCache.map((w) => {
-        const statusLabel = w.isBlocked ? 'BLOCKED' : (w.approvalStatus === 'pending' ? 'PENDING' : (w.isOnline ? 'ONLINE' : 'OFFLINE'));
-        return `
-          <div class="card" style="margin-bottom:8px; background:var(--elevated); border-color:${w.isBlocked ? 'var(--danger)' : 'var(--border)'};">
-            <div class="row-between">
-              <div>
-                <strong>${w.name}</strong> <span class="badge">${statusLabel}</span>
-                <div class="muted">${w.specialty} • ${w.phone}</div>
+      const q = document.getElementById('workerSearchInput')?.value || '';
+      const filter = document.getElementById('workerStatusFilter')?.value || 'all';
+      const filtered = workersCache.filter((w) => {
+        if (!workerMatchesKeywords(w, q)) return false;
+        if (filter === 'online') return w.isOnline && canWorkerWork(w);
+        if (filter === 'paused') return w.adminPaused || (!w.isOnline && !w.isBlocked);
+        if (filter === 'pending') return w.approvalStatus === 'pending';
+        if (filter === 'blocked') return w.isBlocked;
+        return true;
+      });
+
+      document.getElementById('workersList').innerHTML = filtered.length === 0
+        ? '<div class="muted">No workers matched those keywords.</div>'
+        : filtered.map((w) => {
+            const statusLabel = w.isBlocked
+              ? 'BLOCKED'
+              : w.adminPaused
+                ? 'PAUSED BY OWNER'
+                : (w.approvalStatus === 'pending' ? 'PENDING' : (w.isOnline ? 'ONLINE' : 'OFFLINE'));
+            return `
+              <div class="card" style="margin-bottom:8px; background:var(--elevated); border-color:${w.isBlocked ? 'var(--danger)' : 'var(--border)'};">
+                <div class="row-between">
+                  <div>
+                    <strong>${w.name}</strong> <span class="badge">${statusLabel}</span>
+                    <div class="muted">${w.specialty} • ${w.phone}</div>
+                    ${(w.address || w.city) ? `<div class="muted">${w.address || w.city}</div>` : ''}
+                  </div>
+                </div>
+                <div class="search-row" style="margin-top:8px;">
+                  ${w.approvalStatus === 'pending' ? `<button class="btn btn-primary btn-sm" onclick="approveWorker('${w.id}')">Approve</button>` : ''}
+                  ${w.approvalStatus === 'approved' && !w.isBlocked ? `<button class="btn btn-sm" onclick="togglePauseWorker('${w.id}')">${w.adminPaused ? 'Resume (Allow Online)' : 'Pause / Force Offline'}</button>` : ''}
+                  <button class="btn btn-sm" onclick="toggleBlockWorker('${w.id}')">${w.isBlocked ? 'Unblock' : 'Block'}</button>
+                  <button class="btn btn-danger btn-sm" onclick="removeWorker('${w.id}')">Remove</button>
+                </div>
               </div>
-            </div>
-            <div class="search-row" style="margin-top:8px;">
-              ${w.approvalStatus === 'pending' ? `<button class="btn btn-primary btn-sm" onclick="approveWorker('${w.id}')">Approve</button>` : ''}
-              ${canWorkerWork(w) ? `<button class="btn btn-sm" onclick="toggleWorker('${w.id}')">${w.isOnline ? 'Set Offline' : 'Set Online'}</button>` : ''}
-              <button class="btn btn-sm" onclick="toggleBlockWorker('${w.id}')">${w.isBlocked ? 'Unblock' : 'Block'}</button>
-              <button class="btn btn-danger btn-sm" onclick="removeWorker('${w.id}')">Remove</button>
-            </div>
-          </div>
-        `;
-      }).join('');
+            `;
+          }).join('');
+    }
+
+    async function togglePauseWorker(id) {
+      let nextPaused = true;
+      workersCache = workersCache.map((w) => {
+        if (w.id === id) {
+          nextPaused = !w.adminPaused;
+          return {
+            ...w,
+            adminPaused: nextPaused,
+            isOnline: nextPaused ? false : w.isOnline,
+          };
+        }
+        return w;
+      });
+      saveWorkers(workersCache);
+      renderKpis();
+      renderOrders();
+      renderWorkers();
+      try {
+        await apiFetch(`/api/workers/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            adminPaused: nextPaused,
+            ...(nextPaused ? { isOnline: false } : {}),
+          }),
+        });
+      } catch {}
     }
 
     async function approveWorker(id) {
       workersCache = workersCache.map((w) =>
-        w.id === id ? { ...w, approvalStatus: 'approved', isBlocked: false, isVerified: true, isOnline: true } : w
+        w.id === id ? { ...w, approvalStatus: 'approved', isBlocked: false, adminPaused: false, isVerified: true, isOnline: true } : w
       );
       saveWorkers(workersCache);
       renderKpis();
@@ -328,7 +386,7 @@
       try {
         await apiFetch(`/api/workers/${id}`, {
           method: 'PATCH',
-          body: JSON.stringify({ approvalStatus: 'approved', isBlocked: false, isVerified: true, isOnline: true }),
+          body: JSON.stringify({ approvalStatus: 'approved', isBlocked: false, adminPaused: false, isVerified: true, isOnline: true }),
         });
       } catch {}
     }
@@ -403,6 +461,8 @@
     async function addWorker() {
       const name = document.getElementById('wName').value.trim();
       const phone = document.getElementById('wPhone').value.trim() || '+91 90000 00000';
+      const city = document.getElementById('wCity').value.trim() || 'Bengaluru';
+      const address = document.getElementById('wAddr').value.trim();
       const specialty = document.getElementById('wSpec').value.trim() || 'BOB Specialist';
       const categories = document.getElementById('wCat').value.split(',');
       if (!name) return alert('Enter worker name');
@@ -411,6 +471,8 @@
         id: 'p_' + Date.now(),
         name,
         phone,
+        city,
+        address,
         specialty,
         categories,
         rating: 5.0,
@@ -418,6 +480,7 @@
         latitude: 12.9784,
         longitude: 77.6408,
         isOnline: true,
+        adminPaused: false,
         isVerified: true,
         isBlocked: false,
         approvalStatus: 'approved',
@@ -425,6 +488,7 @@
       workersCache.unshift(worker);
       saveWorkers(workersCache);
       document.getElementById('wName').value = '';
+      document.getElementById('wAddr').value = '';
       renderKpis();
       renderWorkers();
 
