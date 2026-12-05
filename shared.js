@@ -282,6 +282,19 @@ const DEFAULT_WORKERS = [
   },
 ];
 
+function serviceImageForCategory(catId) {
+  if (['masonry', 'waterproofing', 'tiling', 'renovation', 'carpenter', 'painting'].includes(catId)) {
+    return 'assets/construction.jpg';
+  }
+  if (['ac_appliance', 'electrician'].includes(catId)) {
+    return 'assets/ac_service.jpg';
+  }
+  if (catId === 'salon') {
+    return 'assets/salon.jpg';
+  }
+  return 'assets/cleaning.jpg';
+}
+
 function getBobTheme() {
   return localStorage.getItem(BOB_STORAGE.theme) || 'dark';
 }

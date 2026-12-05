@@ -221,6 +221,7 @@
         const qty = inCart ? inCart.quantity : 0;
         return `
           <div class="card">
+            <img class="card-cover" src="${serviceImageForCategory(s.categoryId)}" alt="${s.title}" />
             ${s.bestSeller ? '<span class="badge">BESTSELLER</span>' : ''}
             <h3 style="margin:8px 0 4px; font-size:1.03rem;">${s.title}</h3>
             <div class="service-meta">

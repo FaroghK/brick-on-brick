@@ -326,6 +326,11 @@
     renderSkills();
     renderWorkerSelect();
     renderWorkerConsole();
+    setInterval(() => {
+      if ((getConfig().backendUrl || '').trim()) {
+        renderWorkerConsole();
+      }
+    }, 10000);
   </script>
 </body>
 </html>

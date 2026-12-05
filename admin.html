@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Brick on Brick (BOB) — Owner Admin Portal</title>
   <link rel="icon" type="image/png" href="assets/bob_icon.png" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -52,6 +53,14 @@
               <button class="chip" id="mode_autoBroadcast" onclick="setDispatchMode('autoBroadcast')">Auto-Broadcast Only</button>
               <button class="chip" id="mode_both" onclick="setDispatchMode('both')">Both (Manual + Auto-Broadcast)</button>
             </div>
+          </div>
+
+          <div class="card" style="margin-bottom:16px;">
+            <div class="row-between">
+              <h2 style="margin:0; font-size:1.1rem;">Live Map of All BOB Workers</h2>
+              <span class="muted">Green = Online • Amber = Paused/Offline • Red = Blocked</span>
+            </div>
+            <div id="workersMap" class="map-box" style="height:230px; margin-top:10px;"></div>
           </div>
 
           <div class="card">
@@ -112,11 +121,41 @@
     </div>
   </main>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="shared.js"></script>
   <script>
     applyBobTheme(getBobTheme());
     let bookingsCache = [];
     let workersCache = [];
+    let adminMap = null;
+    let adminMarkersLayer = null;
+
+    function renderWorkersMap() {
+      const el = document.getElementById('workersMap');
+      if (!el || typeof L === 'undefined') return;
+      if (!adminMap) {
+        adminMap = L.map('workersMap').setView([12.9765, 77.6395], 12);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap',
+        }).addTo(adminMap);
+        adminMarkersLayer = L.layerGroup().addTo(adminMap);
+      }
+      adminMarkersLayer.clearLayers();
+      workersCache.forEach((w) => {
+        const lat = w.latitude || 12.9765;
+        const lng = w.longitude || 77.6395;
+        const color = w.isBlocked ? '#ef4444' : (w.isOnline && canWorkerWork(w) ? '#22c55e' : '#f59e0b');
+        L.circleMarker([lat, lng], {
+          radius: 9,
+          color: '#000',
+          weight: 2,
+          fillColor: color,
+          fillOpacity: 0.95,
+        })
+          .bindPopup(`<strong>${w.name}</strong><br/>${w.specialty}<br/>${w.phone}`)
+          .addTo(adminMarkersLayer);
+      });
+    }
 
     function unlockPortal() {
       const pin = document.getElementById('adminPinInput').value.trim();
@@ -175,6 +214,7 @@
       renderKpis();
       renderOrders();
       renderWorkers();
+      renderWorkersMap();
     }
 
     function renderDispatchSwitch() {
@@ -503,6 +543,14 @@
     if (sessionStorage.getItem('bob_admin_unlocked') === '1') {
       showWorkspace();
     }
+    setInterval(() => {
+      if (
+        sessionStorage.getItem('bob_admin_unlocked') === '1' &&
+        (getConfig().backendUrl || '').trim()
+      ) {
+        refreshAll();
+      }
+    }, 10000);
   </script>
 </body>
 </html>
