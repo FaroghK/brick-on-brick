@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Brick on Brick (BOB) — Worker Registration & Job Portal</title>
+  <link rel="icon" type="image/png" href="assets/bob_icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/bob_icon.png" alt="BOB Logo" />
+        <div>
+          <div class="brand-title">Brick on Brick — Worker Portal</div>
+          <div class="brand-sub">Register • Go Online • Accept Jobs</div>
+        </div>
+      </a>
+      <div class="nav-actions">
+        <button id="themeToggleBtn" class="btn btn-sm" onclick="toggleBobTheme()">Yellow Light Mode</button>
+        <a href="index.html" class="btn btn-sm">Customer Website</a>
+        <a href="admin.html" class="btn btn-primary btn-sm">Owner Admin</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" style="padding-top:24px; padding-bottom:60px;">
+    <div class="layout-grid">
+      <section>
+        <div class="card" style="margin-bottom:16px;">
+          <span class="badge">NEW WORKER SIGNUP</span>
+          <h2 style="margin:8px 0 6px;">Register as a Brick on Brick Worker</h2>
+          <p class="muted">Sign up using Mobile OTP or Google. Once the Owner approves your profile in Admin Portal, you can go Online and receive jobs.</p>
+
+          <div style="display:grid; gap:10px; margin-top:12px;">
+            <input id="regName" class="input" placeholder="Full Name (e.g. Suresh Verma)" />
+            <input id="regPhone" class="input" placeholder="Mobile Number (+91 98765 43210)" value="+91 " />
+            <input id="regEmail" class="input" placeholder="Google Email (optional, or use Google button below)" />
+            <input id="regCity" class="input" placeholder="City / Area" value="Bengaluru" />
+            <input id="regSpec" class="input" placeholder="Specialty (e.g. Mason, Waterproofing, AC Tech)" />
+
+            <div>
+              <strong style="font-size:0.88rem;">Select Your Skills / Categories:</strong>
+              <div class="tabs" id="skillChips" style="margin:8px 0;"></div>
+            </div>
+
+            <div id="otpBox" style="display:none;">
+              <div id="demoOtpBanner" class="badge" style="margin-bottom:8px;"></div>
+              <input id="regOtp" class="input" placeholder="Enter 4-digit OTP" maxlength="4" />
+            </div>
+
+            <div class="search-row">
+              <button id="otpBtn" class="btn btn-primary" onclick="handlePhoneWorkerFlow()">Send Mobile OTP & Register</button>
+              <button class="btn" onclick="registerWithGoogle()">Continue with Google</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h2 style="margin:0; font-size:1.1rem;">Worker Job Console</h2>
+            <select id="activeWorkerSelect" style="width:auto;" onchange="renderWorkerConsole()"></select>
+          </div>
+          <div id="workerStatusBanner" style="margin-top:12px;"></div>
+          <div id="workerBroadcasts" style="margin-top:14px;"></div>
+          <div id="workerAssigned" style="margin-top:14px;"></div>
+        </div>
+      </section>
+
+      <aside>
+        <div class="card">
+          <h3 style="margin-top:0;">How Worker Onboarding Works</h3>
+          <ol class="muted" style="padding-left:18px;">
+            <li>New worker registers here or in the Android APK with Phone OTP or Google.</li>
+            <li>Status starts as <strong>PENDING</strong> until you review and click <strong>Approve</strong> in <a href="admin.html"><strong>Owner Admin</strong></a>.</li>
+            <li>Approved workers toggle <strong>ONLINE</strong> to get Auto-Broadcast job pings or Manual assignments.</li>
+            <li>You can <strong>Block</strong> or <strong>Remove</strong> any worker anytime from Owner Admin—blocked workers are immediately locked out.</li>
+          </ol>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <script src="shared.js"></script>
+  <script>
+    applyBobTheme(getBobTheme());
+    const selectedSkills = new Set(['masonry', 'waterproofing']);
+    let pendingOtp = null;
+
+    function renderSkills() {
+      document.getElementById('skillChips').innerHTML = BOB_CATEGORIES.map((c) => {
+        const active = selectedSkills.has(c.id);
+        return `<button type="button" class="chip ${active ? 'active' : ''}" onclick="toggleSkill('${c.id}')">${c.name}</button>`;
+      }).join('');
+    }
+
+    function toggleSkill(id) {
+      if (selectedSkills.has(id)) {
+        if (selectedSkills.size > 1) selectedSkills.delete(id);
+      } else {
+        selectedSkills.add(id);
+      }
+      renderSkills();
+    }
+
+    async function handlePhoneWorkerFlow() {
+      const phone = document.getElementById('regPhone').value.trim();
+      const name = document.getElementById('regName').value.trim();
+      if (!name || phone.replace(/\D/g, '').length < 10) {
+        alert('Enter your full name and a valid 10-digit phone number.');
+        return;
+      }
+
+      if (!pendingOtp) {
+        let demoOtp = String(Math.floor(1000 + Math.random() * 9000));
+        try {
+          const res = await apiFetch('/api/auth/request-otp', {
+            method: 'POST',
+            body: JSON.stringify({ phone }),
+          });
+          if (res && res.demoOtp) demoOtp = res.demoOtp;
+        } catch {}
+        pendingOtp = demoOtp;
+        document.getElementById('otpBox').style.display = 'block';
+        document.getElementById('demoOtpBanner').textContent = `Test OTP (Free Mode): ${demoOtp}`;
+        document.getElementById('otpBtn').textContent = 'Verify OTP & Submit Application';
+        return;
+      }
+
+      const entered = document.getElementById('regOtp').value.trim();
+      if (entered !== pendingOtp) {
+        alert('Incorrect OTP. Check the 4-digit test OTP.');
+        return;
+      }
+      pendingOtp = null;
+      await createWorkerRecord('phoneOtp');
+    }
+
+    async function registerWithGoogle() {
+      const email = document.getElementById('regEmail').value.trim() ||
+        prompt('Enter your Google Email to continue:', 'worker@gmail.com');
+      if (!email || !email.includes('@')) return;
+      document.getElementById('regEmail').value = email;
+      if (!document.getElementById('regName').value.trim()) {
+        document.getElementById('regName').value = email.split('@')[0];
+      }
+      await createWorkerRecord('google');
+    }
+
+    async function createWorkerRecord(provider) {
+      const worker = {
+        id: 'p_' + Date.now(),
+        name: document.getElementById('regName').value.trim(),
+        phone: document.getElementById('regPhone').value.trim(),
+        email: document.getElementById('regEmail').value.trim(),
+        city: document.getElementById('regCity').value.trim() || 'Bengaluru',
+        specialty: document.getElementById('regSpec').value.trim() || 'BOB Specialist',
+        categories: Array.from(selectedSkills),
+        rating: 5.0,
+        jobsCompleted: 0,
+        latitude: 12.9784,
+        longitude: 77.6408,
+        isVerified: false,
+        isOnline: false,
+        isBlocked: false,
+        approvalStatus: 'pending',
+        provider,
+      };
+
+      const workers = getWorkers();
+      workers.unshift(worker);
+      saveWorkers(workers);
+      saveAuthUser({ name: worker.name, phone: worker.phone, email: worker.email, provider, role: 'partner' });
+
+      try {
+        await apiFetch('/api/workers', {
+          method: 'POST',
+          body: JSON.stringify(worker),
+        });
+      } catch {}
+
+      document.getElementById('otpBox').style.display = 'none';
+      document.getElementById('otpBtn').textContent = 'Send Mobile OTP & Register';
+      renderWorkerSelect(worker.id);
+      renderWorkerConsole();
+      alert(`Application submitted for ${worker.name}! Approve this worker in Owner Admin (admin.html) to go online.`);
+    }
+
+    function renderWorkerSelect(selectedId) {
+      const workers = getWorkers();
+      const sel = document.getElementById('activeWorkerSelect');
+      sel.innerHTML = workers.map((w) => {
+        const tag = w.isBlocked ? ' [BLOCKED]' : (w.approvalStatus === 'pending' ? ' [PENDING]' : '');
+        return `<option value="${w.id}" ${selectedId === w.id ? 'selected' : ''}>${w.name}${tag}</option>`;
+      }).join('');
+    }
+
+    async function renderWorkerConsole() {
+      let workers = getWorkers();
+      let bookings = getBookings();
+      try {
+        const [rw, rb] = await Promise.all([apiFetch('/api/workers'), apiFetch('/api/bookings')]);
+        if (Array.isArray(rw) && rw.length) { workers = rw; saveWorkers(rw); }
+        if (Array.isArray(rb)) { bookings = rb; saveBookings(rb); }
+      } catch {}
+
+      const id = document.getElementById('activeWorkerSelect').value;
+      const w = workers.find((x) => x.id === id) || workers[0];
+      const banner = document.getElementById('workerStatusBanner');
+      if (!w) {
+        banner.innerHTML = '<div class="muted">No workers registered.</div>';
+        return;
+      }
+
+      if (w.isBlocked) {
+        banner.innerHTML = `<div class="card" style="background:var(--danger); color:#fff; border-color:var(--danger);">
+          <strong>BLOCKED BY ADMIN:</strong> ${w.name} is suspended and cannot go online or accept Brick on Brick jobs.
+        </div>`;
+      } else if (w.approvalStatus === 'pending') {
+        banner.innerHTML = `<div class="card" style="background:var(--elevated);">
+          <strong>PENDING APPROVAL:</strong> ${w.name} is waiting for Owner approval in <a href="admin.html"><strong>admin.html</strong></a>.
+        </div>`;
+      } else {
+        banner.innerHTML = `<div class="row-between card" style="background:var(--elevated);">
+          <div><strong>${w.name}</strong> • ${w.specialty}<div class="muted">Status: ${w.isOnline ? 'ONLINE (Receiving Jobs)' : 'OFFLINE'}</div></div>
+          <button class="btn btn-sm ${w.isOnline ? 'btn-primary' : ''}" onclick="toggleOnline('${w.id}')">${w.isOnline ? 'Go Offline' : 'Go Online'}</button>
+        </div>`;
+      }
+
+      const broadcasts = canWorkerWork(w)
+        ? bookings.filter((b) => b.status === 'requested' && !b.partner && (b.broadcastedWorkerIds || []).includes(w.id))
+        : [];
+      document.getElementById('workerBroadcasts').innerHTML = broadcasts.length === 0
+        ? ''
+        : `<h3>Open Broadcast Pings (${broadcasts.length})</h3>` + broadcasts.map((b) => `
+            <div class="card" style="margin-bottom:8px; background:var(--elevated);">
+              <div class="row-between">
+                <strong>#${b.id} • ₹${b.totalInr}</strong>
+                <button class="btn btn-primary btn-sm" ${w.isOnline ? '' : 'disabled'} onclick="acceptJob('${b.id}', '${w.id}')">Accept Job</button>
+              </div>
+              <div class="muted">${b.timeSlot} • ${b.address?.fullAddress || ''}</div>
+            </div>
+          `).join('');
+
+      const assigned = bookings.filter((b) => b.partner?.id === w.id && b.status !== 'completed' && b.status !== 'cancelled');
+      document.getElementById('workerAssigned').innerHTML = `<h3>Assigned Jobs (${assigned.length})</h3>` + (
+        assigned.length === 0
+          ? '<div class="muted">No active assigned jobs right now.</div>'
+          : assigned.map((b) => `
+              <div class="card" style="margin-bottom:8px;">
+                <div class="row-between">
+                  <strong>#${b.id} • ${b.customerName || 'Customer'}</strong>
+                  <span class="badge">${b.status.toUpperCase()}</span>
+                </div>
+                <div class="muted" style="margin:6px 0;">${b.address?.fullAddress || ''} • Slot: ${b.timeSlot}</div>
+                <button class="btn btn-primary btn-sm" onclick="completeWithOtp('${b.id}', '${b.startOtp}')">Verify OTP & Complete</button>
+              </div>
+            `).join('')
+      );
+    }
+
+    async function toggleOnline(id) {
+      const workers = getWorkers();
+      let next = true;
+      const updated = workers.map((w) => {
+        if (w.id === id && canWorkerWork(w)) {
+          next = !w.isOnline;
+          return { ...w, isOnline: next };
+        }
+        return w;
+      });
+      saveWorkers(updated);
+      try {
+        await apiFetch(`/api/workers/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ isOnline: next }),
+        });
+      } catch {}
+      renderWorkerConsole();
+    }
+
+    async function acceptJob(bookingId, workerId) {
+      const workers = getWorkers();
+      const worker = workers.find((w) => w.id === workerId);
+      if (!worker || !canWorkerWork(worker)) return;
+      const bookings = getBookings().map((b) =>
+        b.id === bookingId && !b.partner ? { ...b, partner: worker, status: 'assigned' } : b
+      );
+      saveBookings(bookings);
+      try {
+        await apiFetch(`/api/bookings/${bookingId}/accept`, {
+          method: 'POST',
+          body: JSON.stringify({ workerId, partner: worker }),
+        });
+      } catch {}
+      renderWorkerConsole();
+    }
+
+    async function completeWithOtp(bookingId, expectedOtp) {
+      const entered = prompt(`Enter customer's 4-digit Start OTP (Demo OTP: ${expectedOtp}):`);
+      if (entered !== expectedOtp) {
+        alert('Incorrect OTP.');
+        return;
+      }
+      const bookings = getBookings().map((b) =>
+        b.id === bookingId ? { ...b, status: 'completed', paymentStatus: 'paid' } : b
+      );
+      saveBookings(bookings);
+      try {
+        await apiFetch(`/api/bookings/${bookingId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'completed', paymentStatus: 'paid' }),
+        });
+      } catch {}
+      renderWorkerConsole();
+    }
+
+    renderSkills();
+    renderWorkerSelect();
+    renderWorkerConsole();
+  </script>
+</body>
+</html>

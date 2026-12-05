@@ -3,6 +3,7 @@ const BOB_STORAGE = {
   workers: 'bob_web_workers_v1',
   config: 'bob_web_config_v1',
   theme: 'bob_web_theme_v1',
+  auth: 'bob_web_auth_v1',
 };
 
 const BOB_CATEGORIES = [
@@ -226,8 +227,11 @@ const DEFAULT_WORKERS = [
     categories: ['ac_appliance', 'electrician', 'plumber'],
     rating: 4.92,
     phone: '+91 98111 22334',
+    city: 'Bengaluru',
     isOnline: true,
     isVerified: true,
+    isBlocked: false,
+    approvalStatus: 'approved',
   },
   {
     id: 'p_mahesh',
@@ -236,8 +240,11 @@ const DEFAULT_WORKERS = [
     categories: ['masonry', 'waterproofing', 'tiling', 'renovation', 'painting'],
     rating: 4.9,
     phone: '+91 98444 55667',
+    city: 'Bengaluru',
     isOnline: true,
     isVerified: true,
+    isBlocked: false,
+    approvalStatus: 'approved',
   },
   {
     id: 'p_anita',
@@ -246,8 +253,11 @@ const DEFAULT_WORKERS = [
     categories: ['salon'],
     rating: 4.95,
     phone: '+91 98222 33445',
+    city: 'Bengaluru',
     isOnline: true,
     isVerified: true,
+    isBlocked: false,
+    approvalStatus: 'approved',
   },
   {
     id: 'p_vikram',
@@ -256,8 +266,11 @@ const DEFAULT_WORKERS = [
     categories: ['cleaning', 'pest', 'carpenter', 'painting'],
     rating: 4.88,
     phone: '+91 98333 44556',
+    city: 'Bengaluru',
     isOnline: true,
     isVerified: true,
+    isBlocked: false,
+    approvalStatus: 'approved',
   },
 ];
 
@@ -335,9 +348,32 @@ async function apiFetch(path, options = {}) {
   return res.json();
 }
 
+function canWorkerWork(w) {
+  return Boolean(
+    w &&
+      !w.isBlocked &&
+      w.approvalStatus !== 'blocked' &&
+      w.approvalStatus !== 'pending' &&
+      w.isVerified !== false
+  );
+}
+
+function getAuthUser() {
+  try {
+    return JSON.parse(localStorage.getItem(BOB_STORAGE.auth) || 'null');
+  } catch {
+    return null;
+  }
+}
+
+function saveAuthUser(user) {
+  if (!user) localStorage.removeItem(BOB_STORAGE.auth);
+  else localStorage.setItem(BOB_STORAGE.auth, JSON.stringify(user));
+}
+
 function matchBroadcastWorkers(workers, items) {
   const cats = new Set(items.map((i) => i.service.categoryId));
-  const online = workers.filter((w) => w.isOnline && w.isVerified !== false);
+  const online = workers.filter((w) => w.isOnline && canWorkerWork(w));
   const matched = online.filter((w) =>
     (w.categories || []).some((c) => cats.has(c))
   );

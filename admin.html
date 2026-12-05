@@ -20,6 +20,7 @@
       <div class="nav-actions">
         <button id="themeToggleBtn" class="btn btn-sm" onclick="toggleBobTheme()">Yellow Light Mode</button>
         <a href="index.html" class="btn btn-sm">Customer Website</a>
+        <a href="worker.html" class="btn btn-sm">Worker Portal</a>
         <button class="btn btn-primary btn-sm" onclick="refreshAll()">Sync Now</button>
       </div>
     </div>
@@ -209,6 +210,8 @@
         return true;
       });
 
+      const eligibleWorkers = workersCache.filter((w) => canWorkerWork(w));
+
       document.getElementById('ordersList').innerHTML = list.length === 0
         ? '<div class="muted">No orders match this filter.</div>'
         : list.map((b) => `
@@ -224,7 +227,7 @@
               </div>
               <div class="search-row" style="margin-top:8px;">
                 <select id="assign_${b.id}" style="flex:1;">
-                  ${workersCache.map((w) => `<option value="${w.id}" ${b.partner?.id === w.id ? 'selected' : ''}>${w.name} (${w.isOnline ? 'Online' : 'Offline'})</option>`).join('')}
+                  ${eligibleWorkers.length ? eligibleWorkers.map((w) => `<option value="${w.id}" ${b.partner?.id === w.id ? 'selected' : ''}>${w.name} (${w.isOnline ? 'Online' : 'Offline'})</option>`).join('') : '<option value="">No eligible workers</option>'}
                 </select>
                 <button class="btn btn-primary btn-sm" onclick="assignWorker('${b.id}')">Assign</button>
                 <button class="btn btn-sm" onclick="broadcastOrder('${b.id}')">Auto-Broadcast</button>
@@ -293,19 +296,87 @@
     }
 
     function renderWorkers() {
-      document.getElementById('workersList').innerHTML = workersCache.map((w) => `
-        <div class="card" style="margin-bottom:8px; background:var(--elevated);">
-          <div class="row-between">
-            <div>
-              <strong>${w.name}</strong>
-              <div class="muted">${w.specialty} • ★ ${w.rating}</div>
+      document.getElementById('workersList').innerHTML = workersCache.map((w) => {
+        const statusLabel = w.isBlocked ? 'BLOCKED' : (w.approvalStatus === 'pending' ? 'PENDING' : (w.isOnline ? 'ONLINE' : 'OFFLINE'));
+        return `
+          <div class="card" style="margin-bottom:8px; background:var(--elevated); border-color:${w.isBlocked ? 'var(--danger)' : 'var(--border)'};">
+            <div class="row-between">
+              <div>
+                <strong>${w.name}</strong> <span class="badge">${statusLabel}</span>
+                <div class="muted">${w.specialty} • ${w.phone}</div>
+              </div>
             </div>
-            <button class="btn btn-sm ${w.isOnline ? 'btn-primary' : ''}" onclick="toggleWorker('${w.id}')">
-              ${w.isOnline ? 'ONLINE' : 'OFFLINE'}
-            </button>
+            <div class="search-row" style="margin-top:8px;">
+              ${w.approvalStatus === 'pending' ? `<button class="btn btn-primary btn-sm" onclick="approveWorker('${w.id}')">Approve</button>` : ''}
+              ${canWorkerWork(w) ? `<button class="btn btn-sm" onclick="toggleWorker('${w.id}')">${w.isOnline ? 'Set Offline' : 'Set Online'}</button>` : ''}
+              <button class="btn btn-sm" onclick="toggleBlockWorker('${w.id}')">${w.isBlocked ? 'Unblock' : 'Block'}</button>
+              <button class="btn btn-danger btn-sm" onclick="removeWorker('${w.id}')">Remove</button>
+            </div>
           </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
+    }
+
+    async function approveWorker(id) {
+      workersCache = workersCache.map((w) =>
+        w.id === id ? { ...w, approvalStatus: 'approved', isBlocked: false, isVerified: true, isOnline: true } : w
+      );
+      saveWorkers(workersCache);
+      renderKpis();
+      renderOrders();
+      renderWorkers();
+      try {
+        await apiFetch(`/api/workers/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ approvalStatus: 'approved', isBlocked: false, isVerified: true, isOnline: true }),
+        });
+      } catch {}
+    }
+
+    async function toggleBlockWorker(id) {
+      let nextBlocked = true;
+      workersCache = workersCache.map((w) => {
+        if (w.id === id) {
+          nextBlocked = !w.isBlocked;
+          return {
+            ...w,
+            isBlocked: nextBlocked,
+            isOnline: nextBlocked ? false : w.isOnline,
+            approvalStatus: nextBlocked ? 'blocked' : 'approved',
+          };
+        }
+        return w;
+      });
+      saveWorkers(workersCache);
+      renderKpis();
+      renderOrders();
+      renderWorkers();
+      try {
+        await apiFetch(`/api/workers/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            isBlocked: nextBlocked,
+            isOnline: nextBlocked ? false : true,
+            approvalStatus: nextBlocked ? 'blocked' : 'approved',
+          }),
+        });
+      } catch {}
+    }
+
+    async function removeWorker(id) {
+      if (!confirm('Permanently remove this worker from Brick on Brick?')) return;
+      workersCache = workersCache.filter((w) => w.id !== id);
+      bookingsCache = bookingsCache.map((b) =>
+        b.partner?.id === id && b.status !== 'completed' ? { ...b, partner: null, status: 'requested' } : b
+      );
+      saveWorkers(workersCache);
+      saveBookings(bookingsCache);
+      renderKpis();
+      renderOrders();
+      renderWorkers();
+      try {
+        await apiFetch(`/api/workers/${id}`, { method: 'DELETE' });
+      } catch {}
     }
 
     async function toggleWorker(id) {
@@ -348,6 +419,8 @@
         longitude: 77.6408,
         isOnline: true,
         isVerified: true,
+        isBlocked: false,
+        approvalStatus: 'approved',
       };
       workersCache.unshift(worker);
       saveWorkers(workersCache);

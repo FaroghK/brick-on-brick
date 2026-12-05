@@ -20,7 +20,9 @@
       </a>
       <div class="nav-actions">
         <button id="themeToggleBtn" class="btn btn-sm" onclick="toggleBobTheme()">Yellow Light Mode</button>
+        <button id="authBtn" class="btn btn-sm" onclick="openAuthModal()">Sign In (OTP / Google)</button>
         <a href="#trackerSection" class="btn btn-sm">Track Order</a>
+        <a href="worker.html" class="btn btn-sm">Become a Worker</a>
         <a href="app/" class="btn btn-sm">Web App</a>
         <a href="admin.html" class="btn btn-primary btn-sm">Owner Admin Portal</a>
       </div>
@@ -130,6 +132,26 @@
         <button class="btn btn-sm" onclick="closeModal()">Close</button>
       </div>
       <div id="modalBody" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="authModal">
+    <div class="modal-card">
+      <div class="row-between">
+        <h3 style="margin:0;">Customer Sign In / Sign Up</h3>
+        <button class="btn btn-sm" onclick="closeAuthModal()">Close</button>
+      </div>
+      <p class="muted">Sign in with your Indian mobile number (+91 OTP) or Google — or <a href="worker.html"><strong>Register as a BOB Worker</strong></a>.</p>
+      <div style="display:grid; gap:10px; margin-top:10px;">
+        <input id="authName" class="input" placeholder="Full Name" />
+        <input id="authPhone" class="input" placeholder="Phone (+91 98765 43210)" value="+91 " />
+        <div id="authOtpBox" style="display:none;">
+          <div id="authDemoOtp" class="badge" style="margin-bottom:6px;"></div>
+          <input id="authOtpInput" class="input" placeholder="Enter 4-digit OTP" maxlength="4" />
+        </div>
+        <button id="authOtpBtn" class="btn btn-primary" onclick="handleCustomerOtp()">Send Mobile OTP</button>
+        <button class="btn" onclick="handleCustomerGoogle()">Continue with Google</button>
+      </div>
     </div>
   </div>
 
@@ -422,6 +444,78 @@
           `).join('');
     }
 
+    let custPendingOtp = null;
+
+    function syncAuthUi() {
+      const user = getAuthUser();
+      const btn = document.getElementById('authBtn');
+      if (user) {
+        btn.textContent = `${user.name} (${user.provider === 'google' ? 'Google' : 'OTP'})`;
+        if (user.name) document.getElementById('custName').value = user.name;
+        if (user.phone) document.getElementById('custPhone').value = user.phone;
+      } else {
+        btn.textContent = 'Sign In (OTP / Google)';
+      }
+    }
+
+    function openAuthModal() {
+      document.getElementById('authModal').classList.add('open');
+    }
+
+    function closeAuthModal() {
+      document.getElementById('authModal').classList.remove('open');
+    }
+
+    async function handleCustomerOtp() {
+      const phone = document.getElementById('authPhone').value.trim();
+      const name = document.getElementById('authName').value.trim() || 'BOB Customer';
+      if (phone.replace(/\D/g, '').length < 10) {
+        alert('Enter a valid 10-digit mobile number.');
+        return;
+      }
+      if (!custPendingOtp) {
+        let otp = String(Math.floor(1000 + Math.random() * 9000));
+        try {
+          const res = await apiFetch('/api/auth/request-otp', {
+            method: 'POST',
+            body: JSON.stringify({ phone }),
+          });
+          if (res && res.demoOtp) otp = res.demoOtp;
+        } catch {}
+        custPendingOtp = otp;
+        document.getElementById('authOtpBox').style.display = 'block';
+        document.getElementById('authDemoOtp').textContent = `Test OTP (Free Mode): ${otp}`;
+        document.getElementById('authOtpBtn').textContent = 'Verify OTP & Sign In';
+        return;
+      }
+      if (document.getElementById('authOtpInput').value.trim() !== custPendingOtp) {
+        alert('Invalid OTP.');
+        return;
+      }
+      custPendingOtp = null;
+      saveAuthUser({ name, phone, provider: 'phoneOtp', role: 'customer' });
+      document.getElementById('authOtpBox').style.display = 'none';
+      document.getElementById('authOtpBtn').textContent = 'Send Mobile OTP';
+      syncAuthUi();
+      closeAuthModal();
+    }
+
+    async function handleCustomerGoogle() {
+      const email = prompt('Enter your Google Email to continue:', 'customer@gmail.com');
+      if (!email || !email.includes('@')) return;
+      const name = document.getElementById('authName').value.trim() || email.split('@')[0];
+      saveAuthUser({ name, email, phone: document.getElementById('authPhone').value.trim(), provider: 'google', role: 'customer' });
+      try {
+        await apiFetch('/api/auth/google', {
+          method: 'POST',
+          body: JSON.stringify({ email, name, role: 'customer' }),
+        });
+      } catch {}
+      syncAuthUi();
+      closeAuthModal();
+    }
+
+    syncAuthUi();
     renderCategories();
     renderServices();
     renderCart();
