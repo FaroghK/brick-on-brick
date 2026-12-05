@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Brick on Brick (BOB) — Home Services & Civil Construction</title>
+  <link rel="icon" type="image/png" href="assets/bob_icon.png" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/bob_icon.png" alt="BOB Logo" />
+        <div>
+          <div class="brand-title">Brick on Brick (BOB)</div>
+          <div class="brand-sub">Home Services • Masonry • Renovation</div>
+        </div>
+      </a>
+      <div class="nav-actions">
+        <button id="themeToggleBtn" class="btn btn-sm" onclick="toggleBobTheme()">Yellow Light Mode</button>
+        <a href="#trackerSection" class="btn btn-sm">Track Order</a>
+        <a href="app/" class="btn btn-sm">Web App</a>
+        <a href="admin.html" class="btn btn-primary btn-sm">Owner Admin Portal</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="hero-card">
+        <div>
+          <span class="pill">INDIA'S ALL-IN-ONE HOME & CIVIL PLATFORM</span>
+          <h1>Home Services & Construction, Built Brick on Brick.</h1>
+          <p>Book verified masons, waterproofing experts, AC technicians, cleaners, electricians, plumbers & salon pros with transparent rate cards and up to 1-year warranty.</p>
+          <div class="search-row">
+            <input id="searchInput" class="input" placeholder="Search masonry, waterproofing, AC service, salon, plumber..." oninput="renderServices()" />
+          </div>
+        </div>
+        <div class="hero-art">
+          <img src="assets/bob_icon.png" alt="Brick on Brick Crane Logo" />
+          <div class="muted"><strong>Wallet Bonus:</strong> ₹250 ready at checkout</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="tabs" id="divisionTabs">
+      <button class="chip active" onclick="setDivision('all', this)">All Services</button>
+      <button class="chip" onclick="setDivision('construction', this)">Construction & Renovation</button>
+      <button class="chip" onclick="setDivision('home', this)">Home Services</button>
+    </div>
+
+    <div class="tabs" id="categoryTabs"></div>
+
+    <div class="layout-grid">
+      <section>
+        <div class="cards-grid" id="servicesGrid"></div>
+      </section>
+
+      <aside class="sticky-panel">
+        <div class="card">
+          <div class="row-between">
+            <h2 style="margin:0; font-size:1.15rem;">Your BOB Cart</h2>
+            <span class="badge" id="cartCountBadge">0 items</span>
+          </div>
+          <div id="cartItemsBox" style="margin-top:12px;"></div>
+
+          <div style="margin-top:14px; border-top:1.5px solid var(--border); padding-top:12px;">
+            <label style="display:flex; align-items:center; gap:8px; font-weight:700; font-size:0.86rem; cursor:pointer;">
+              <input type="checkbox" id="bobPlusToggle" onchange="renderCart()" />
+              Activate BOB Plus (10% OFF + ₹0 Fee)
+            </label>
+            <label style="display:flex; align-items:center; gap:8px; font-weight:700; font-size:0.86rem; margin-top:6px; cursor:pointer;">
+              <input type="checkbox" id="walletToggle" checked onchange="renderCart()" />
+              Apply BOB Wallet Credits (up to ₹150)
+            </label>
+
+            <div class="search-row" style="margin-top:10px;">
+              <input id="promoInput" class="input" placeholder="Coupon: BOBBUILD / FIRST150" style="flex:1;" />
+              <button class="btn btn-sm" onclick="applyPromo()">Apply</button>
+            </div>
+            <div id="promoMsg" class="muted" style="margin-top:4px;"></div>
+          </div>
+
+          <div id="summaryBox" style="margin-top:12px;"></div>
+
+          <div style="margin-top:14px; border-top:1.5px solid var(--border); padding-top:12px;">
+            <h3 style="margin:0 0 8px; font-size:0.98rem;">Schedule & Site Pin</h3>
+            <input id="custName" class="input" placeholder="Your Full Name" value="Aarav Sharma" style="margin-bottom:8px;" />
+            <input id="custPhone" class="input" placeholder="Phone Number" value="+91 98765 43210" style="margin-bottom:8px;" />
+            <input id="custAddress" class="input" placeholder="Address / Flat / Landmark" value="Indiranagar 100 Feet Rd, Bengaluru" style="margin-bottom:8px;" />
+            <div class="map-box" id="customerMap"></div>
+            <div class="muted" id="pinHint">Tap on the OpenStreetMap to pin your exact site/home location.</div>
+            <div class="search-row" style="margin-top:8px;">
+              <select id="slotSelect">
+                <option>Today • 11:30 AM - 12:30 PM</option>
+                <option>Today • 02:30 PM - 03:30 PM</option>
+                <option>Tomorrow • 09:00 AM - 10:00 AM</option>
+                <option>Tomorrow • 05:30 PM - 06:30 PM</option>
+              </select>
+            </div>
+            <button class="btn btn-primary" style="width:100%; margin-top:12px;" onclick="placeOrder()">Confirm Booking (Pay After Service)</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <section id="trackerSection" style="padding-bottom:60px;">
+      <div class="card">
+        <div class="row-between">
+          <div>
+            <h2 style="margin:0;">Track Your Booking Live</h2>
+            <div class="muted">Enter your BOB Booking ID or view your recent bookings below.</div>
+          </div>
+          <div class="search-row">
+            <input id="trackIdInput" class="input" placeholder="Booking ID (e.g. BOB123456)" style="width:220px;" />
+            <button class="btn btn-primary btn-sm" onclick="renderTracker()">Track</button>
+          </div>
+        </div>
+        <div id="trackerResults" style="margin-top:14px;"></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="detailModal">
+    <div class="modal-card">
+      <div class="row-between">
+        <h3 id="modalTitle" style="margin:0;"></h3>
+        <button class="btn btn-sm" onclick="closeModal()">Close</button>
+      </div>
+      <div id="modalBody" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="shared.js"></script>
+  <script>
+    applyBobTheme(getBobTheme());
+
+    let activeDivision = 'all';
+    let activeCategory = null;
+    let cart = [];
+    let appliedPromo = null;
+    let pinCoords = { lat: 12.9784, lng: 77.6408 };
+
+    const map = L.map('customerMap').setView([pinCoords.lat, pinCoords.lng], 14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap',
+    }).addTo(map);
+    const marker = L.marker([pinCoords.lat, pinCoords.lng]).addTo(map);
+    map.on('click', (e) => {
+      pinCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
+      marker.setLatLng([pinCoords.lat, pinCoords.lng]);
+      document.getElementById('pinHint').textContent =
+        `Pinned GPS: ${pinCoords.lat.toFixed(4)}, ${pinCoords.lng.toFixed(4)}`;
+    });
+
+    function setDivision(div, el) {
+      activeDivision = div;
+      activeCategory = null;
+      document.querySelectorAll('#divisionTabs .chip').forEach((c) => c.classList.remove('active'));
+      el.classList.add('active');
+      renderCategories();
+      renderServices();
+    }
+
+    function renderCategories() {
+      const cats = BOB_CATEGORIES.filter(
+        (c) => activeDivision === 'all' || c.division === activeDivision
+      );
+      const container = document.getElementById('categoryTabs');
+      container.innerHTML = `<button class="chip ${!activeCategory ? 'active' : ''}" onclick="selectCat(null)">All (${cats.length})</button>` +
+        cats.map((c) => `<button class="chip ${activeCategory === c.id ? 'active' : ''}" onclick="selectCat('${c.id}')">${c.name}</button>`).join('');
+    }
+
+    function selectCat(id) {
+      activeCategory = id;
+      renderCategories();
+      renderServices();
+    }
+
+    function renderServices() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const allowedCats = new Set(
+        BOB_CATEGORIES.filter(
+          (c) => activeDivision === 'all' || c.division === activeDivision
+        ).map((c) => c.id)
+      );
+      const list = BOB_SERVICES.filter((s) => {
+        if (!allowedCats.has(s.categoryId)) return false;
+        if (activeCategory && s.categoryId !== activeCategory) return false;
+        if (q && !s.title.toLowerCase().includes(q) && !s.subtitle.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      document.getElementById('servicesGrid').innerHTML = list.map((s) => {
+        const inCart = cart.find((c) => c.service.id === s.id);
+        const qty = inCart ? inCart.quantity : 0;
+        return `
+          <div class="card">
+            ${s.bestSeller ? '<span class="badge">BESTSELLER</span>' : ''}
+            <h3 style="margin:8px 0 4px; font-size:1.03rem;">${s.title}</h3>
+            <div class="service-meta">
+              <span>★ ${s.rating}</span>
+              <span>${s.durationMinutes} mins</span>
+              <span>${s.warrantyDays}d warranty</span>
+            </div>
+            <div class="price-row">
+              <span class="price">₹${s.priceInr}</span>
+              ${s.originalPriceInr ? `<span class="strike">₹${s.originalPriceInr}</span>` : ''}
+            </div>
+            <p class="muted" style="margin:0 0 12px;">${s.subtitle}</p>
+            <div class="row-between">
+              <button class="btn btn-sm" onclick="openServiceModal('${s.id}')">Rate Card & Info</button>
+              ${
+                qty === 0
+                  ? `<button class="btn btn-primary btn-sm" onclick="addCart('${s.id}')">Add +</button>`
+                  : `<div style="display:flex; gap:6px; align-items:center;">
+                      <button class="btn btn-sm" onclick="decCart('${s.id}')">-</button>
+                      <strong>${qty}</strong>
+                      <button class="btn btn-primary btn-sm" onclick="addCart('${s.id}')">+</button>
+                    </div>`
+              }
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openServiceModal(id) {
+      const s = BOB_SERVICES.find((x) => x.id === id);
+      if (!s) return;
+      document.getElementById('modalTitle').textContent = s.title;
+      document.getElementById('modalBody').innerHTML = `
+        <p class="muted">${s.subtitle}</p>
+        <h4>What's Included</h4>
+        <ul>${s.included.map((pt) => `<li>${pt}</li>`).join('')}</ul>
+        ${s.rateCard.length ? `<h4>Transparent Rate Card</h4><ul>${s.rateCard.map((r) => `<li>${r.item}: <strong>${r.price}</strong></li>`).join('')}</ul>` : ''}
+        <button class="btn btn-primary" style="width:100%; margin-top:12px;" onclick="addCart('${s.id}'); closeModal();">Add to Cart • ₹${s.priceInr}</button>
+      `;
+      document.getElementById('detailModal').classList.add('open');
+    }
+
+    function closeModal() {
+      document.getElementById('detailModal').classList.remove('open');
+    }
+
+    function addCart(id) {
+      const s = BOB_SERVICES.find((x) => x.id === id);
+      if (!s) return;
+      const existing = cart.find((c) => c.service.id === id);
+      if (existing) existing.quantity += 1;
+      else cart.push({ service: s, quantity: 1 });
+      renderServices();
+      renderCart();
+    }
+
+    function decCart(id) {
+      const idx = cart.findIndex((c) => c.service.id === id);
+      if (idx === -1) return;
+      if (cart[idx].quantity <= 1) cart.splice(idx, 1);
+      else cart[idx].quantity -= 1;
+      renderServices();
+      renderCart();
+    }
+
+    function applyPromo() {
+      const code = document.getElementById('promoInput').value.trim().toUpperCase();
+      const mapPromos = { FIRST150: 150, CLEAN100: 100, BOBBUILD: 250 };
+      if (!mapPromos[code]) {
+        document.getElementById('promoMsg').textContent = 'Invalid code. Try BOBBUILD, FIRST150, or CLEAN100.';
+        appliedPromo = null;
+      } else {
+        appliedPromo = { code, discount: mapPromos[code] };
+        document.getElementById('promoMsg').textContent = `Applied ${code} (-₹${mapPromos[code]})`;
+      }
+      renderCart();
+    }
+
+    function computeTotals() {
+      const itemTotal = cart.reduce((sum, c) => sum + c.service.priceInr * c.quantity, 0);
+      const count = cart.reduce((sum, c) => sum + c.quantity, 0);
+      const bobPlus = document.getElementById('bobPlusToggle').checked;
+      const useWallet = document.getElementById('walletToggle').checked;
+      const fee = count === 0 || bobPlus ? 0 : 49;
+      const plusDiscount = bobPlus ? Math.round(itemTotal * 0.1) : 0;
+      const promoDiscount = appliedPromo ? Math.min(appliedPromo.discount, itemTotal) : 0;
+      const preWallet = Math.max(0, itemTotal + fee - plusDiscount - promoDiscount);
+      const walletUsed = useWallet && count > 0 ? Math.min(150, preWallet) : 0;
+      const total = Math.max(0, preWallet - walletUsed);
+      return { count, itemTotal, fee, plusDiscount, promoDiscount, walletUsed, total };
+    }
+
+    function renderCart() {
+      const t = computeTotals();
+      document.getElementById('cartCountBadge').textContent = `${t.count} items`;
+      document.getElementById('cartItemsBox').innerHTML = cart.length === 0
+        ? '<div class="muted">No services added yet.</div>'
+        : cart.map((c) => `
+            <div class="summary-line">
+              <span>${c.service.title} × ${c.quantity}</span>
+              <strong>₹${c.service.priceInr * c.quantity}</strong>
+            </div>
+          `).join('');
+
+      document.getElementById('summaryBox').innerHTML = cart.length === 0 ? '' : `
+        <div class="summary-line"><span>Item Total</span><span>₹${t.itemTotal}</span></div>
+        <div class="summary-line"><span>Convenience Fee</span><span>${t.fee === 0 ? 'FREE' : '₹' + t.fee}</span></div>
+        ${t.plusDiscount ? `<div class="summary-line"><span>BOB Plus (10%)</span><span>-₹${t.plusDiscount}</span></div>` : ''}
+        ${t.promoDiscount ? `<div class="summary-line"><span>Promo (${appliedPromo.code})</span><span>-₹${t.promoDiscount}</span></div>` : ''}
+        ${t.walletUsed ? `<div class="summary-line"><span>BOB Wallet</span><span>-₹${t.walletUsed}</span></div>` : ''}
+        <div class="summary-line summary-total"><span>Total Payable</span><span>₹${t.total}</span></div>
+      `;
+    }
+
+    async function placeOrder() {
+      if (!cart.length) {
+        alert('Please add at least one service to your cart.');
+        return;
+      }
+      const t = computeTotals();
+      const cfg = getConfig();
+      const workers = getWorkers();
+      const broadcastIds =
+        cfg.dispatchMode === 'manual' ? [] : matchBroadcastWorkers(workers, cart);
+
+      const booking = {
+        id: 'BOB' + String(Date.now()).slice(-6),
+        customerName: document.getElementById('custName').value.trim() || 'Guest Customer',
+        customerPhone: document.getElementById('custPhone').value.trim() || '+91 90000 00000',
+        items: cart.map((c) => ({
+          service: {
+            id: c.service.id,
+            categoryId: c.service.categoryId,
+            title: c.service.title,
+            subtitle: c.service.subtitle,
+            priceInr: c.service.priceInr,
+            durationMinutes: c.service.durationMinutes,
+            rating: c.service.rating,
+            reviewCount: 100,
+            warrantyDays: c.service.warrantyDays,
+            includedPoints: c.service.included,
+          },
+          quantity: c.quantity,
+        })),
+        address: {
+          id: 'addr_web',
+          label: 'Site Pin',
+          fullAddress: document.getElementById('custAddress').value.trim() || 'Bengaluru',
+          landmark: '',
+          latitude: pinCoords.lat,
+          longitude: pinCoords.lng,
+        },
+        scheduledAt: new Date().toISOString(),
+        timeSlot: document.getElementById('slotSelect').value,
+        itemTotalInr: t.itemTotal,
+        convenienceFeeInr: t.fee,
+        discountInr: t.promoDiscount,
+        walletUsedInr: t.walletUsed,
+        plusDiscountInr: t.plusDiscount,
+        totalInr: t.total,
+        status: 'requested',
+        paymentMethod: 'payAfterService',
+        paymentStatus: 'pending',
+        startOtp: String(Math.floor(1000 + Math.random() * 9000)),
+        partner: null,
+        broadcastedWorkerIds: broadcastIds,
+        createdAt: new Date().toISOString(),
+      };
+
+      const existing = getBookings();
+      existing.unshift(booking);
+      saveBookings(existing);
+      try {
+        await apiFetch('/api/bookings', {
+          method: 'POST',
+          body: JSON.stringify(booking),
+        });
+      } catch {}
+
+      cart = [];
+      appliedPromo = null;
+      renderServices();
+      renderCart();
+      document.getElementById('trackIdInput').value = booking.id;
+      renderTracker();
+      alert(`Booking ${booking.id} confirmed! Start OTP: ${booking.startOtp}`);
+    }
+
+    async function renderTracker() {
+      let bookings = getBookings();
+      try {
+        const remote = await apiFetch('/api/bookings');
+        if (Array.isArray(remote) && remote.length) {
+          bookings = remote;
+          saveBookings(remote);
+        }
+      } catch {}
+
+      const filterId = document.getElementById('trackIdInput').value.trim().toUpperCase();
+      const shown = filterId
+        ? bookings.filter((b) => b.id.toUpperCase().includes(filterId))
+        : bookings.slice(0, 5);
+
+      document.getElementById('trackerResults').innerHTML = shown.length === 0
+        ? '<div class="muted">No matching bookings yet. Place an order above or check your Booking ID.</div>'
+        : shown.map((b) => `
+            <div class="card" style="margin-bottom:10px;">
+              <div class="row-between">
+                <strong>#${b.id} • ${b.customerName || 'Customer'}</strong>
+                <span class="badge">${b.status.toUpperCase()}</span>
+              </div>
+              <div class="muted" style="margin:6px 0;">
+                ${(b.items || []).map((i) => `${i.service.title} × ${i.quantity}`).join(', ')}
+              </div>
+              <div class="row-between">
+                <span>Slot: ${b.timeSlot} • Total: <strong>₹${b.totalInr}</strong></span>
+                <span>Worker: <strong>${b.partner ? b.partner.name : (b.broadcastedWorkerIds?.length ? 'Auto-Broadcasted' : 'Awaiting Admin Dispatch')}</strong> • Start OTP: <strong>${b.startOtp}</strong></span>
+              </div>
+            </div>
+          `).join('');
+    }
+
+    renderCategories();
+    renderServices();
+    renderCart();
+    renderTracker();
+  </script>
+</body>
+</html>

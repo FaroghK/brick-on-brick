@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Brick on Brick (BOB) — Owner Admin Portal</title>
+  <link rel="icon" type="image/png" href="assets/bob_icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/bob_icon.png" alt="BOB Logo" />
+        <div>
+          <div class="brand-title">Brick on Brick — Owner Admin</div>
+          <div class="brand-sub">Live Orders • Dispatch Switch • Worker Roster</div>
+        </div>
+      </a>
+      <div class="nav-actions">
+        <button id="themeToggleBtn" class="btn btn-sm" onclick="toggleBobTheme()">Yellow Light Mode</button>
+        <a href="index.html" class="btn btn-sm">Customer Website</a>
+        <button class="btn btn-primary btn-sm" onclick="refreshAll()">Sync Now</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" style="padding-top:24px; padding-bottom:60px;">
+    <section id="pinGate" class="card" style="max-width:440px; margin:40px auto;">
+      <h2 style="margin-top:0;">Owner Portal Access</h2>
+      <p class="muted">Enter Owner PIN (default: <strong>BOB2026</strong>) to manage live bookings and worker dispatch.</p>
+      <input id="adminPinInput" class="input" type="password" placeholder="Enter PIN (BOB2026)" style="margin:10px 0;" />
+      <button class="btn btn-primary" style="width:100%;" onclick="unlockPortal()">Unlock Owner Portal</button>
+    </section>
+
+    <div id="adminWorkspace" style="display:none;">
+      <div class="kpi-grid" id="kpiGrid"></div>
+
+      <div class="layout-grid">
+        <section>
+          <div class="card" style="margin-bottom:16px;">
+            <div class="row-between">
+              <div>
+                <h2 style="margin:0; font-size:1.1rem;">Worker Assignment Mode Switch</h2>
+                <div class="muted">Choose how new Brick on Brick orders get assigned to workers.</div>
+              </div>
+              <span class="badge" id="dispatchBadge">BOTH</span>
+            </div>
+            <div class="tabs" style="margin-bottom:4px;">
+              <button class="chip" id="mode_manual" onclick="setDispatchMode('manual')">Manual Dispatch Only</button>
+              <button class="chip" id="mode_autoBroadcast" onclick="setDispatchMode('autoBroadcast')">Auto-Broadcast Only</button>
+              <button class="chip" id="mode_both" onclick="setDispatchMode('both')">Both (Manual + Auto-Broadcast)</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="row-between" style="margin-bottom:12px;">
+              <h2 style="margin:0; font-size:1.15rem;">Incoming & Active Orders</h2>
+              <select id="orderFilter" style="width:auto;" onchange="renderOrders()">
+                <option value="all">All Orders</option>
+                <option value="unassigned">Unassigned Only</option>
+                <option value="active">Active</option>
+                <option value="completed">Completed</option>
+              </select>
+            </div>
+            <div id="ordersList"></div>
+          </div>
+        </section>
+
+        <aside>
+          <div class="card" style="margin-bottom:16px;">
+            <h3 style="margin-top:0;">Cloud Backend Sync (Optional)</h3>
+            <p class="muted">Paste your Render/Node API URL from <code>backend/server.js</code> so customer mobile APKs & this portal share orders live.</p>
+            <input id="backendUrlInput" class="input" placeholder="https://brick-on-brick-api.onrender.com" style="margin-bottom:8px;" />
+            <button class="btn btn-primary btn-sm" onclick="saveBackendUrl()">Save & Sync Backend</button>
+            <div id="syncStatus" class="muted" style="margin-top:6px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="row-between" style="margin-bottom:10px;">
+              <h3 style="margin:0;">BOB Worker Roster</h3>
+              <button class="btn btn-primary btn-sm" onclick="addWorker()">+ Add Worker</button>
+            </div>
+            <div style="margin-bottom:12px;">
+              <input id="wName" class="input" placeholder="Worker Name" style="margin-bottom:6px;" />
+              <input id="wPhone" class="input" placeholder="Phone (+91...)" style="margin-bottom:6px;" />
+              <input id="wSpec" class="input" placeholder="Specialty (e.g. Mason, AC Tech)" style="margin-bottom:6px;" />
+              <select id="wCat">
+                <option value="masonry,waterproofing,tiling,renovation">Construction / Masonry / Tiling</option>
+                <option value="ac_appliance,electrician,plumber">AC / Electrician / Plumber</option>
+                <option value="cleaning,pest,carpenter,painting">Cleaning / Pest / Carpentry / Painting</option>
+                <option value="salon">Salon & Spa</option>
+              </select>
+            </div>
+            <div id="workersList"></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <script src="shared.js"></script>
+  <script>
+    applyBobTheme(getBobTheme());
+    let bookingsCache = [];
+    let workersCache = [];
+
+    function unlockPortal() {
+      const pin = document.getElementById('adminPinInput').value.trim();
+      if (pin !== 'BOB2026') {
+        alert('Incorrect PIN. Default Owner PIN is BOB2026.');
+        return;
+      }
+      sessionStorage.setItem('bob_admin_unlocked', '1');
+      showWorkspace();
+    }
+
+    function showWorkspace() {
+      document.getElementById('pinGate').style.display = 'none';
+      document.getElementById('adminWorkspace').style.display = 'block';
+      document.getElementById('backendUrlInput').value = getConfig().backendUrl || '';
+      refreshAll();
+    }
+
+    async function saveBackendUrl() {
+      const url = document.getElementById('backendUrlInput').value.trim();
+      saveConfig({ backendUrl: url });
+      await refreshAll();
+    }
+
+    async function refreshAll() {
+      bookingsCache = getBookings();
+      workersCache = getWorkers();
+      const statusEl = document.getElementById('syncStatus');
+
+      try {
+        const health = await apiFetch('/health');
+        if (health && health.ok) {
+          const [cfg, remoteWorkers, remoteBookings] = await Promise.all([
+            apiFetch('/api/config'),
+            apiFetch('/api/workers'),
+            apiFetch('/api/bookings'),
+          ]);
+          if (cfg && cfg.dispatchMode) saveConfig({ dispatchMode: cfg.dispatchMode });
+          if (Array.isArray(remoteWorkers)) {
+            workersCache = remoteWorkers;
+            saveWorkers(remoteWorkers);
+          }
+          if (Array.isArray(remoteBookings)) {
+            bookingsCache = remoteBookings;
+            saveBookings(remoteBookings);
+          }
+          statusEl.textContent = 'Connected to live backend server.';
+        } else {
+          statusEl.textContent = 'Local browser mode (connect backend URL for multi-device sync).';
+        }
+      } catch (e) {
+        statusEl.textContent = `Backend sync error (${e.message}). Showing local data.`;
+      }
+
+      renderDispatchSwitch();
+      renderKpis();
+      renderOrders();
+      renderWorkers();
+    }
+
+    function renderDispatchSwitch() {
+      const mode = getConfig().dispatchMode || 'both';
+      document.getElementById('dispatchBadge').textContent = mode.toUpperCase();
+      ['manual', 'autoBroadcast', 'both'].forEach((m) => {
+        const btn = document.getElementById(`mode_${m}`);
+        if (btn) btn.classList.toggle('active', m === mode);
+      });
+    }
+
+    async function setDispatchMode(mode) {
+      saveConfig({ dispatchMode: mode });
+      renderDispatchSwitch();
+      try {
+        await apiFetch('/api/config', {
+          method: 'PATCH',
+          body: JSON.stringify({ dispatchMode: mode }),
+        });
+      } catch {}
+    }
+
+    function renderKpis() {
+      const total = bookingsCache.length;
+      const unassigned = bookingsCache.filter((b) => b.status === 'requested' && !b.partner).length;
+      const revenue = bookingsCache
+        .filter((b) => b.status !== 'cancelled')
+        .reduce((s, b) => s + Number(b.totalInr || 0), 0);
+      const onlineCount = workersCache.filter((w) => w.isOnline).length;
+
+      document.getElementById('kpiGrid').innerHTML = `
+        <div class="card"><div class="kpi-val">${total}</div><div class="kpi-label">Total Orders</div></div>
+        <div class="card"><div class="kpi-val">${unassigned}</div><div class="kpi-label">Unassigned Orders</div></div>
+        <div class="card"><div class="kpi-val">₹${Math.round(revenue)}</div><div class="kpi-label">Gross Booking Value</div></div>
+        <div class="card"><div class="kpi-val">${onlineCount}/${workersCache.length}</div><div class="kpi-label">Online BOB Workers</div></div>
+      `;
+    }
+
+    function renderOrders() {
+      const filter = document.getElementById('orderFilter').value;
+      const list = bookingsCache.filter((b) => {
+        if (filter === 'unassigned') return b.status === 'requested' && !b.partner;
+        if (filter === 'active') return b.status !== 'completed' && b.status !== 'cancelled';
+        if (filter === 'completed') return b.status === 'completed';
+        return true;
+      });
+
+      document.getElementById('ordersList').innerHTML = list.length === 0
+        ? '<div class="muted">No orders match this filter.</div>'
+        : list.map((b) => `
+            <div class="card" style="margin-bottom:10px; background:var(--elevated);">
+              <div class="row-between">
+                <strong>#${b.id} • ${b.customerName || 'Customer'} (${b.customerPhone || ''})</strong>
+                <span class="badge">${b.status.toUpperCase()}</span>
+              </div>
+              <div class="muted" style="margin:6px 0;">
+                ${(b.items || []).map((i) => `${i.service.title} × ${i.quantity}`).join(', ')}
+                <br/>Address: ${b.address?.fullAddress || ''} • Slot: ${b.timeSlot} • Total: <strong>₹${b.totalInr}</strong>
+                <br/>Assigned Worker: <strong>${b.partner ? b.partner.name : 'Unassigned'}</strong> • Start OTP: <strong>${b.startOtp}</strong>
+              </div>
+              <div class="search-row" style="margin-top:8px;">
+                <select id="assign_${b.id}" style="flex:1;">
+                  ${workersCache.map((w) => `<option value="${w.id}" ${b.partner?.id === w.id ? 'selected' : ''}>${w.name} (${w.isOnline ? 'Online' : 'Offline'})</option>`).join('')}
+                </select>
+                <button class="btn btn-primary btn-sm" onclick="assignWorker('${b.id}')">Assign</button>
+                <button class="btn btn-sm" onclick="broadcastOrder('${b.id}')">Auto-Broadcast</button>
+                <button class="btn btn-sm" onclick="setOrderStatus('${b.id}', 'completed')">Mark Done</button>
+              </div>
+            </div>
+          `).join('');
+    }
+
+    async function assignWorker(bookingId) {
+      const workerId = document.getElementById(`assign_${bookingId}`).value;
+      const worker = workersCache.find((w) => w.id === workerId);
+      if (!worker) return;
+
+      bookingsCache = bookingsCache.map((b) =>
+        b.id === bookingId ? { ...b, partner: worker, status: 'assigned' } : b
+      );
+      saveBookings(bookingsCache);
+      renderKpis();
+      renderOrders();
+
+      try {
+        await apiFetch(`/api/bookings/${bookingId}/assign`, {
+          method: 'POST',
+          body: JSON.stringify({ workerId, partner: worker }),
+        });
+      } catch {}
+    }
+
+    async function broadcastOrder(bookingId) {
+      const b = bookingsCache.find((x) => x.id === bookingId);
+      if (!b) return;
+      const ids = matchBroadcastWorkers(workersCache, b.items || []);
+      bookingsCache = bookingsCache.map((x) =>
+        x.id === bookingId
+          ? { ...x, partner: null, status: 'requested', broadcastedWorkerIds: ids }
+          : x
+      );
+      saveBookings(bookingsCache);
+      renderKpis();
+      renderOrders();
+
+      try {
+        await apiFetch(`/api/bookings/${bookingId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ partner: null, status: 'requested', broadcastedWorkerIds: ids }),
+        });
+      } catch {}
+      alert(`Broadcasted #${bookingId} to ${ids.length} online matching BOB workers.`);
+    }
+
+    async function setOrderStatus(bookingId, status) {
+      bookingsCache = bookingsCache.map((b) =>
+        b.id === bookingId ? { ...b, status, paymentStatus: status === 'completed' ? 'paid' : b.paymentStatus } : b
+      );
+      saveBookings(bookingsCache);
+      renderKpis();
+      renderOrders();
+
+      try {
+        await apiFetch(`/api/bookings/${bookingId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status }),
+        });
+      } catch {}
+    }
+
+    function renderWorkers() {
+      document.getElementById('workersList').innerHTML = workersCache.map((w) => `
+        <div class="card" style="margin-bottom:8px; background:var(--elevated);">
+          <div class="row-between">
+            <div>
+              <strong>${w.name}</strong>
+              <div class="muted">${w.specialty} • ★ ${w.rating}</div>
+            </div>
+            <button class="btn btn-sm ${w.isOnline ? 'btn-primary' : ''}" onclick="toggleWorker('${w.id}')">
+              ${w.isOnline ? 'ONLINE' : 'OFFLINE'}
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function toggleWorker(id) {
+      let nextState = true;
+      workersCache = workersCache.map((w) => {
+        if (w.id === id) {
+          nextState = !w.isOnline;
+          return { ...w, isOnline: nextState };
+        }
+        return w;
+      });
+      saveWorkers(workersCache);
+      renderKpis();
+      renderWorkers();
+
+      try {
+        await apiFetch(`/api/workers/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ isOnline: nextState }),
+        });
+      } catch {}
+    }
+
+    async function addWorker() {
+      const name = document.getElementById('wName').value.trim();
+      const phone = document.getElementById('wPhone').value.trim() || '+91 90000 00000';
+      const specialty = document.getElementById('wSpec').value.trim() || 'BOB Specialist';
+      const categories = document.getElementById('wCat').value.split(',');
+      if (!name) return alert('Enter worker name');
+
+      const worker = {
+        id: 'p_' + Date.now(),
+        name,
+        phone,
+        specialty,
+        categories,
+        rating: 5.0,
+        jobsCompleted: 0,
+        latitude: 12.9784,
+        longitude: 77.6408,
+        isOnline: true,
+        isVerified: true,
+      };
+      workersCache.unshift(worker);
+      saveWorkers(workersCache);
+      document.getElementById('wName').value = '';
+      renderKpis();
+      renderWorkers();
+
+      try {
+        await apiFetch('/api/workers', {
+          method: 'POST',
+          body: JSON.stringify(worker),
+        });
+      } catch {}
+    }
+
+    if (sessionStorage.getItem('bob_admin_unlocked') === '1') {
+      showWorkspace();
+    }
+  </script>
+</body>
+</html>
