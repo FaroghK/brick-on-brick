@@ -56,6 +56,8 @@
 
     <div class="tabs" id="categoryTabs"></div>
 
+    <div id="mostBookedSection"></div>
+
     <div class="layout-grid">
       <section>
         <div class="cards-grid" id="servicesGrid"></div>
@@ -264,6 +266,39 @@
           (c) => activeDivision === 'all' || c.division === activeDivision
         ).map((c) => c.id)
       );
+
+      const mbContainer = document.getElementById('mostBookedSection');
+      if (!q && !activeCategory) {
+        const bestSellers = BOB_SERVICES.filter((s) => s.bestSeller).slice(0, 6);
+        mbContainer.innerHTML = `
+          <div class="row-between" style="margin-bottom:10px;">
+            <h2 style="margin:0; font-size:1.12rem;">Most booked services</h2>
+            <span class="muted">Instant slots • BOB Cover</span>
+          </div>
+          <div class="uc-most-booked">
+            ${bestSellers.map((s) => {
+              const inCart = cart.find((c) => c.service.id === s.id);
+              const qty = inCart ? inCart.quantity : 0;
+              return `
+                <div class="uc-mb-card" onclick="openServiceModal('${s.id}')">
+                  <div class="uc-thumb-wrap">
+                    <img src="${serviceImageForCategory(s.categoryId)}" alt="${s.title}" />
+                    <button class="uc-add-pill ${qty > 0 ? 'active' : ''}" onclick="event.stopPropagation(); addCart('${s.id}')">${qty > 0 ? '✓ ' + qty : 'Add'}</button>
+                  </div>
+                  <div style="font-weight:800; font-size:0.86rem; line-height:1.25; margin-bottom:4px;">${s.title}</div>
+                  <div class="row-between">
+                    <span class="muted" style="font-size:0.78rem;">★ ${s.rating}</span>
+                    <strong style="color:var(--heading); font-size:0.86rem;">₹${s.priceInr}</strong>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else {
+        mbContainer.innerHTML = '';
+      }
+
       const list = BOB_SERVICES.filter((s) => {
         if (!allowedCats.has(s.categoryId)) return false;
         if (activeCategory && s.categoryId !== activeCategory) return false;
@@ -275,29 +310,31 @@
         const inCart = cart.find((c) => c.service.id === s.id);
         const qty = inCart ? inCart.quantity : 0;
         return `
-          <div class="card">
-            <img class="card-cover" src="${serviceImageForCategory(s.categoryId)}" alt="${s.title}" />
-            ${s.bestSeller ? '<span class="badge">BESTSELLER</span>' : ''}
-            <h3 style="margin:8px 0 4px; font-size:1.03rem;">${s.title}</h3>
-            <div class="service-meta">
-              <span>★ ${s.rating}</span>
-              <span>${s.durationMinutes} mins</span>
-              <span>${s.warrantyDays}d warranty</span>
+          <div class="uc-service-card">
+            <div style="flex:1;">
+              ${s.bestSeller ? '<span class="badge">BESTSELLER</span>' : ''}
+              <h3 style="margin:6px 0 4px; font-size:1rem;">${s.title}</h3>
+              <div class="service-meta">
+                <span>★ ${s.rating}</span>
+                <span>${s.durationMinutes} mins</span>
+                <span>${s.warrantyDays}d BOB cover</span>
+              </div>
+              <div class="price-row">
+                <span class="price">₹${s.priceInr}</span>
+                ${s.originalPriceInr ? `<span class="strike">₹${s.originalPriceInr}</span>` : ''}
+              </div>
+              <p class="muted" style="margin:0 0 8px;">• ${s.subtitle}</p>
+              <a href="javascript:void(0)" onclick="openServiceModal('${s.id}')" style="color:var(--heading); font-weight:800; font-size:0.84rem; text-decoration:none;">View details</a>
             </div>
-            <div class="price-row">
-              <span class="price">₹${s.priceInr}</span>
-              ${s.originalPriceInr ? `<span class="strike">₹${s.originalPriceInr}</span>` : ''}
-            </div>
-            <p class="muted" style="margin:0 0 12px;">${s.subtitle}</p>
-            <div class="row-between">
-              <button class="btn btn-sm" onclick="openServiceModal('${s.id}')">Rate Card & Info</button>
+            <div class="uc-service-thumb">
+              <img src="${serviceImageForCategory(s.categoryId)}" alt="${s.title}" />
               ${
                 qty === 0
-                  ? `<button class="btn btn-primary btn-sm" onclick="addCart('${s.id}')">Add +</button>`
-                  : `<div style="display:flex; gap:6px; align-items:center;">
-                      <button class="btn btn-sm" onclick="decCart('${s.id}')">-</button>
-                      <strong>${qty}</strong>
-                      <button class="btn btn-primary btn-sm" onclick="addCart('${s.id}')">+</button>
+                  ? `<button class="uc-add-pill" onclick="addCart('${s.id}')">Add</button>`
+                  : `<div class="uc-add-pill active" style="display:flex; gap:6px; align-items:center; padding:3px 9px;">
+                      <span onclick="decCart('${s.id}')">-</span>
+                      <span>${qty}</span>
+                      <span onclick="addCart('${s.id}')">+</span>
                     </div>`
               }
             </div>
@@ -315,6 +352,12 @@
         <h4>What's Included</h4>
         <ul>${s.included.map((pt) => `<li>${pt}</li>`).join('')}</ul>
         ${s.rateCard.length ? `<h4>Transparent Rate Card</h4><ul>${s.rateCard.map((r) => `<li>${r.item}: <strong>${r.price}</strong></li>`).join('')}</ul>` : ''}
+        <div class="uc-process-box">
+          <strong>Our process</strong>
+          <div class="uc-process-step"><span class="uc-step-num">1</span><div><strong>Inspection & quote</strong><div class="muted">Verified technician checks site & confirms transparent pricing.</div></div></div>
+          <div class="uc-process-step"><span class="uc-step-num">2</span><div><strong>Approval before work</strong><div class="muted">Zero hidden charges; parts approved by you first.</div></div></div>
+          <div class="uc-process-step"><span class="uc-step-num">3</span><div><strong>Service & ${s.warrantyDays}-day cover</strong><div class="muted">Tested execution + digital photo proof.</div></div></div>
+        </div>
         <button class="btn btn-primary" style="width:100%; margin-top:12px;" onclick="addCart('${s.id}'); closeModal();">Add to Cart • ₹${s.priceInr}</button>
       `;
       document.getElementById('detailModal').classList.add('open');

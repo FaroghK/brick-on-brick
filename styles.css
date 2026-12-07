@@ -404,3 +404,116 @@ textarea {
     position: static;
   }
 }
+
+.uc-most-booked {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  margin-bottom: 18px;
+}
+
+.uc-mb-card {
+  flex: 0 0 172px;
+  background: var(--card);
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 10px;
+  cursor: pointer;
+}
+
+.uc-thumb-wrap {
+  position: relative;
+  height: 112px;
+  margin-bottom: 14px;
+}
+
+.uc-thumb-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
+.uc-add-pill {
+  position: absolute;
+  right: 8px;
+  bottom: -10px;
+  background: var(--card);
+  color: var(--heading);
+  border: 1.5px solid var(--accent);
+  border-radius: 9px;
+  padding: 4px 14px;
+  font-weight: 900;
+  font-size: 0.78rem;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.uc-add-pill.active {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.uc-service-card {
+  display: flex;
+  gap: 14px;
+  justify-content: space-between;
+  align-items: flex-start;
+  background: var(--card);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.uc-service-thumb {
+  position: relative;
+  width: 104px;
+  flex-shrink: 0;
+  padding-bottom: 14px;
+}
+
+.uc-service-thumb img {
+  width: 104px;
+  height: 92px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
+.uc-service-thumb .uc-add-pill {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  bottom: 0;
+}
+
+.uc-process-box {
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  margin-top: 12px;
+}
+
+.uc-process-step {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 0.85rem;
+}
+
+.uc-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 900;
+  font-size: 0.76rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
