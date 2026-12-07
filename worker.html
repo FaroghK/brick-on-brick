@@ -104,12 +104,17 @@
       const box = document.getElementById('elecLevelsBox');
       if (selectedSkills.has('electrician')) {
         box.style.display = 'block';
-        document.getElementById('elecLevelsList').innerHTML = BOB_ELEC_SKILL_LEVELS.map((l) => `
+        document.getElementById('elecLevelsList').innerHTML =
+          BOB_ELEC_SKILL_LEVELS.map((l) => `
           <label style="display:flex; gap:8px; align-items:flex-start; font-size:0.82rem; cursor:pointer;">
             <input type="checkbox" ${selectedElecLevels.has(l.level) ? 'checked' : ''} onchange="toggleElecLevel(${l.level})" />
             <span><strong>${l.title}</strong><br/><span class="muted">${l.scope}</span></span>
           </label>
-        `).join('');
+        `).join('') +
+          `<div style="margin-top:8px; padding-top:8px; border-top:1px dashed var(--border);">
+            <strong style="font-size:0.82rem;">All 44 Detailed Electrical Trades (Reference):</strong>
+            <div class="muted" style="font-size:0.75rem; margin-top:4px;">${BOB_ELEC_44_SPECS.join(' • ')}</div>
+          </div>`;
       } else {
         box.style.display = 'none';
       }

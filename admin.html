@@ -78,7 +78,7 @@
 
           <div class="card" style="margin-top:16px;">
             <div class="row-between" style="margin-bottom:10px;">
-              <h2 style="margin:0; font-size:1.1rem;">Dynamic Electrical Catalogue (30 Families)</h2>
+              <h2 style="margin:0; font-size:1.1rem;">Dynamic Electrical Catalogue (60 Families)</h2>
               <input id="elecCatSearch" class="input" placeholder="Search family or rate..." style="width:220px;" oninput="renderElectricalAdmin()" />
             </div>
             <div id="elecAdminList"></div>
@@ -425,7 +425,7 @@
       const fams = getElecCatalog().filter((f) => !q || f.name.toLowerCase().includes(q));
       const box = document.getElementById('elecAdminList');
       if (!box) return;
-      box.innerHTML = fams.slice(0, 12).map((f) => `
+      box.innerHTML = fams.map((f) => `
         <div class="card" style="margin-bottom:8px; background:var(--elevated);">
           <div class="row-between">
             <div><strong>F${String(f.num).padStart(2, '0')} • ${f.name}</strong><div class="muted">${f.eq.length} subcategories • Min Skill Lvl ${f.minSkill}</div></div>

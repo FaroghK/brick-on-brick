@@ -51,7 +51,7 @@
       <button class="chip active" onclick="setDivision('all', this)">All Services</button>
       <button class="chip" onclick="setDivision('construction', this)">Construction & Renovation</button>
       <button class="chip" onclick="setDivision('home', this)">Home Services</button>
-      <button class="chip" style="border-color:var(--accent); color:var(--accent); font-weight:800;" onclick="openElectricalWizard()">Master Electrical (30 Families)</button>
+      <button class="chip" style="border-color:var(--accent); color:var(--accent); font-weight:800;" onclick="openElectricalWizard()">Master Electrical (60 Families • Products & Packages)</button>
     </div>
 
     <div class="tabs" id="categoryTabs"></div>
@@ -157,26 +157,31 @@
   </div>
 
   <div class="modal-backdrop" id="electricalModal">
-    <div class="modal-card" style="max-width:680px;">
+    <div class="modal-card" style="max-width:720px;">
       <div class="row-between">
-        <h3 style="margin:0;">BOB Master Electrical Studio (30 Families)</h3>
+        <h3 style="margin:0;">BOB Master Electrical Studio (60 Families • Products & Packages)</h3>
         <button class="btn btn-sm" onclick="closeElectricalWizard()">Close</button>
       </div>
-      <div class="muted" style="margin-top:4px;">Step-by-step guided selection: Property -> Family -> Equipment -> Action -> Dynamic Specs -> Estimate / Site Quote</div>
+      <div class="muted" style="margin-top:4px;">Browse all 60 families, order separate materials (D1-D9), or book Combo Packages</div>
       <div style="display:grid; gap:10px; margin-top:12px;">
         <label style="font-size:0.84rem; font-weight:700;">1. Property Type (15 Contexts)
           <select id="ewProperty" onchange="renderEwFamilies()"></select>
         </label>
-        <label style="font-size:0.84rem; font-weight:700;">2. Electrical Family (Search or Select)
-          <input id="ewSearch" class="input" placeholder="Search MCB, MCCB, Solar, EV, Earthing, Panels..." oninput="renderEwFamilies()" style="margin:4px 0;" />
+        <label style="font-size:0.84rem; font-weight:700;">2. Electrical Family (Search 60 Families)
+          <input id="ewSearch" class="input" placeholder="Search MCB, MCCB, 8-way DB, APFC, VFD, Solar, EV, Earthing..." oninput="renderEwFamilies()" style="margin:4px 0;" />
           <select id="ewFamily" onchange="renderEwEquipment()"></select>
         </label>
         <label style="font-size:0.84rem; font-weight:700;">3. Equipment / Subcategory
           <select id="ewEquipment" onchange="renderEwDetails()"></select>
         </label>
-        <label style="font-size:0.84rem; font-weight:700;">4. Required Action
-          <select id="ewAction" onchange="updateEwSummary()"></select>
-        </label>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <label style="font-size:0.84rem; font-weight:700;">4. Required Action
+            <select id="ewAction" onchange="updateEwSummary()"></select>
+          </label>
+          <label style="font-size:0.84rem; font-weight:700;">5. Material Supply Mode
+            <select id="ewSupplyMode" onchange="updateEwSummary()"></select>
+          </label>
+        </div>
         <div id="ewSpecsBox" style="display:grid; gap:8px;"></div>
         <div style="display:grid; grid-template-columns:130px 1fr; gap:8px;">
           <label style="font-size:0.84rem; font-weight:700;">Qty / Units
@@ -188,6 +193,18 @@
         </div>
         <div id="ewPriceSummary" class="card" style="background:var(--elevated);"></div>
         <button class="btn btn-primary" onclick="addElectricalWizardToCart()">Add Configured Service to BOB Cart</button>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; border-top:1px solid var(--border); padding-top:10px;">
+          <div>
+            <strong style="font-size:0.84rem;">Or Add Separate Material (D1-D9):</strong>
+            <select id="ewProductSel" style="margin:6px 0;"></select>
+            <button class="btn btn-sm" style="width:100%;" onclick="addElecProductToCartWeb()">+ Add Product Only</button>
+          </div>
+          <div>
+            <strong style="font-size:0.84rem;">Or Book Combo Package (H5):</strong>
+            <select id="ewPackageSel" style="margin:6px 0;"></select>
+            <button class="btn btn-sm" style="width:100%;" onclick="addElecPkgToCartWeb()">+ Add Package</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -518,8 +535,42 @@
       document.getElementById('ewProperty').innerHTML = BOB_ELEC_PROPERTIES
         .map((p) => `<option value="${p.id}">${p.name} (${p.sector})</option>`)
         .join('');
+      document.getElementById('ewSupplyMode').innerHTML = BOB_SUPPLY_MODES
+        .map((m) => `<option value="${m.id}">${m.label}</option>`)
+        .join('');
+      document.getElementById('ewProductSel').innerHTML = BOB_ELEC_PRODUCTS
+        .map((p) => `<option value="${p.id}">${p.section}: ${p.name} (₹${p.price})</option>`)
+        .join('');
+      document.getElementById('ewPackageSel').innerHTML = BOB_ELEC_PACKAGES
+        .map((p) => `<option value="${p.id}">${p.group}: ${p.name} (₹${p.price})</option>`)
+        .join('');
       renderEwFamilies();
       document.getElementById('electricalModal').classList.add('open');
+    }
+
+    function addElecProductToCartWeb() {
+      const pid = document.getElementById('ewProductSel').value;
+      const p = BOB_ELEC_PRODUCTS.find((x) => x.id === pid);
+      if (!p) return;
+      cart.push({
+        service: { id: p.id, categoryId: 'electrician', title: `${p.name} (Product Only)`, subtitle: `SKU: ${p.sku}`, priceInr: p.price },
+        quantity: 1,
+      });
+      closeElectricalWizard();
+      renderCart();
+    }
+
+    function addElecPkgToCartWeb() {
+      const pid = document.getElementById('ewPackageSel').value;
+      const p = BOB_ELEC_PACKAGES.find((x) => x.id === pid);
+      if (!p) return;
+      cart.push({
+        service: { id: p.id, categoryId: 'electrician', title: p.name, subtitle: `${p.group} Combo Package`, priceInr: p.price },
+        quantity: 1,
+        electricalMeta: { propertyTypeId: 'house_villa', propertyTypeName: p.group, familyId: 'fam_60', familyName: p.group, equipmentId: p.id, equipmentName: p.name, requiredSkillLevel: p.skill, requiresSiteQuote: p.pricing === 'inspectionQuote' },
+      });
+      closeElectricalWizard();
+      renderCart();
     }
 
     function closeElectricalWizard() {
