@@ -46,6 +46,11 @@
               <div class="tabs" id="skillChips" style="margin:8px 0;"></div>
             </div>
 
+            <div id="elecLevelsBox" style="display:none; padding:10px; border:1px solid var(--border); border-radius:10px;">
+              <strong style="font-size:0.86rem; color:var(--accent);">Electrical Specialisations (10 Levels — Verified Individually):</strong>
+              <div id="elecLevelsList" style="display:grid; gap:6px; margin-top:8px;"></div>
+            </div>
+
             <div id="otpBox" style="display:none;">
               <div id="demoOtpBanner" class="badge" style="margin-bottom:8px;"></div>
               <input id="regOtp" class="input" placeholder="Enter 4-digit OTP" maxlength="4" />
@@ -84,9 +89,11 @@
   </main>
 
   <script src="shared.js"></script>
+  <script src="electrical.js"></script>
   <script>
     applyBobTheme(getBobTheme());
     const selectedSkills = new Set(['masonry', 'waterproofing']);
+    const selectedElecLevels = new Set([1]);
     let pendingOtp = null;
 
     function renderSkills() {
@@ -94,6 +101,27 @@
         const active = selectedSkills.has(c.id);
         return `<button type="button" class="chip ${active ? 'active' : ''}" onclick="toggleSkill('${c.id}')">${c.name}</button>`;
       }).join('');
+      const box = document.getElementById('elecLevelsBox');
+      if (selectedSkills.has('electrician')) {
+        box.style.display = 'block';
+        document.getElementById('elecLevelsList').innerHTML = BOB_ELEC_SKILL_LEVELS.map((l) => `
+          <label style="display:flex; gap:8px; align-items:flex-start; font-size:0.82rem; cursor:pointer;">
+            <input type="checkbox" ${selectedElecLevels.has(l.level) ? 'checked' : ''} onchange="toggleElecLevel(${l.level})" />
+            <span><strong>${l.title}</strong><br/><span class="muted">${l.scope}</span></span>
+          </label>
+        `).join('');
+      } else {
+        box.style.display = 'none';
+      }
+    }
+
+    function toggleElecLevel(lvl) {
+      if (selectedElecLevels.has(lvl)) {
+        if (selectedElecLevels.size > 1) selectedElecLevels.delete(lvl);
+      } else {
+        selectedElecLevels.add(lvl);
+      }
+      renderSkills();
     }
 
     function toggleSkill(id) {
@@ -159,6 +187,10 @@
         address: document.getElementById('regAddress').value.trim(),
         specialty: document.getElementById('regSpec').value.trim() || 'BOB Specialist',
         categories: Array.from(selectedSkills),
+        electricalMaxLevel: selectedSkills.has('electrician') ? Math.max(...selectedElecLevels) : 0,
+        electricalSkillGrants: selectedSkills.has('electrician')
+          ? Object.fromEntries(Array.from(selectedElecLevels).map((l) => [`level_${l}`, 'pending']))
+          : {},
         rating: 5.0,
         jobsCompleted: 0,
         latitude: 12.9784,
@@ -236,7 +268,11 @@
       }
 
       const broadcasts = canWorkerWork(w)
-        ? bookings.filter((b) => b.status === 'requested' && !b.partner && (b.broadcastedWorkerIds || []).includes(w.id))
+        ? bookings.filter((b) => {
+            if (b.status !== 'requested' || b.partner || !(b.broadcastedWorkerIds || []).includes(w.id)) return false;
+            const reqLvl = requiredElectricalLevelOfBooking(b);
+            return workerCanHandleElectricalLevel(w, reqLvl);
+          })
         : [];
       document.getElementById('workerBroadcasts').innerHTML = broadcasts.length === 0
         ? ''
@@ -261,10 +297,53 @@
                   <span class="badge">${b.status.toUpperCase()}</span>
                 </div>
                 <div class="muted" style="margin:6px 0;">${b.address?.fullAddress || ''} • Slot: ${b.timeSlot}</div>
-                <button class="btn btn-primary btn-sm" onclick="completeWithOtp('${b.id}', '${b.startOtp}')">Verify OTP & Complete</button>
+                ${b.electricalMeta ? `
+                  <div class="muted" style="margin-bottom:8px;">
+                    <strong>Electrical:</strong> ${b.electricalMeta.propertyTypeName} • ${b.electricalMeta.equipmentName} (Lvl ${b.electricalMeta.requiredSkillLevel}+)
+                  </div>
+                ` : ''}
+                <div class="search-row">
+                  <button class="btn btn-primary btn-sm" onclick="completeWithOtp('${b.id}', '${b.startOtp}')">Verify OTP & Complete</button>
+                  ${b.electricalMeta && b.electricalMeta.requiresSiteQuote ? `<button class="btn btn-sm" onclick="submitWebQuote('${b.id}')">Submit Site Quote</button>` : ''}
+                </div>
               </div>
             `).join('')
       );
+    }
+
+    async function submitWebQuote(bookingId) {
+      const labour = Number(prompt('Enter Labour Cost (₹):', '800') || '0');
+      const material = Number(prompt('Enter Materials / Spares Cost (₹):', '500') || '0');
+      const notes = prompt('Enter inspection notes (breaker rating, cable length):', '') || '';
+      if (Number.isNaN(labour) || Number.isNaN(material)) return;
+      const bookings = getBookings().map((b) => {
+        if (b.id !== bookingId || !b.electricalMeta) return b;
+        return {
+          ...b,
+          electricalMeta: {
+            ...b.electricalMeta,
+            quotedLabourInr: labour,
+            quotedMaterialInr: material,
+            quotationNotes: notes,
+            quotationSubmitted: true,
+            quotationApproved: false,
+          },
+        };
+      });
+      saveBookings(bookings);
+      try {
+        await apiFetch(`/api/bookings/${bookingId}/quote`, {
+          method: 'POST',
+          body: JSON.stringify({
+            quotedLabourInr: labour,
+            quotedMaterialInr: material,
+            quotationNotes: notes,
+            quotationSubmitted: true,
+            quotationApproved: false,
+          }),
+        });
+      } catch {}
+      renderWorkerConsole();
     }
 
     async function toggleOnline(id) {

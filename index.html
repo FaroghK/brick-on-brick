@@ -51,6 +51,7 @@
       <button class="chip active" onclick="setDivision('all', this)">All Services</button>
       <button class="chip" onclick="setDivision('construction', this)">Construction & Renovation</button>
       <button class="chip" onclick="setDivision('home', this)">Home Services</button>
+      <button class="chip" style="border-color:var(--accent); color:var(--accent); font-weight:800;" onclick="openElectricalWizard()">Master Electrical (30 Families)</button>
     </div>
 
     <div class="tabs" id="categoryTabs"></div>
@@ -155,8 +156,45 @@
     </div>
   </div>
 
+  <div class="modal-backdrop" id="electricalModal">
+    <div class="modal-card" style="max-width:680px;">
+      <div class="row-between">
+        <h3 style="margin:0;">BOB Master Electrical Studio (30 Families)</h3>
+        <button class="btn btn-sm" onclick="closeElectricalWizard()">Close</button>
+      </div>
+      <div class="muted" style="margin-top:4px;">Step-by-step guided selection: Property -> Family -> Equipment -> Action -> Dynamic Specs -> Estimate / Site Quote</div>
+      <div style="display:grid; gap:10px; margin-top:12px;">
+        <label style="font-size:0.84rem; font-weight:700;">1. Property Type (15 Contexts)
+          <select id="ewProperty" onchange="renderEwFamilies()"></select>
+        </label>
+        <label style="font-size:0.84rem; font-weight:700;">2. Electrical Family (Search or Select)
+          <input id="ewSearch" class="input" placeholder="Search MCB, MCCB, Solar, EV, Earthing, Panels..." oninput="renderEwFamilies()" style="margin:4px 0;" />
+          <select id="ewFamily" onchange="renderEwEquipment()"></select>
+        </label>
+        <label style="font-size:0.84rem; font-weight:700;">3. Equipment / Subcategory
+          <select id="ewEquipment" onchange="renderEwDetails()"></select>
+        </label>
+        <label style="font-size:0.84rem; font-weight:700;">4. Required Action
+          <select id="ewAction" onchange="updateEwSummary()"></select>
+        </label>
+        <div id="ewSpecsBox" style="display:grid; gap:8px;"></div>
+        <div style="display:grid; grid-template-columns:130px 1fr; gap:8px;">
+          <label style="font-size:0.84rem; font-weight:700;">Qty / Units
+            <input id="ewQty" class="input" type="number" min="1" value="1" oninput="updateEwSummary()" />
+          </label>
+          <label style="font-size:0.84rem; font-weight:700;">Floor / Access / Issue Notes
+            <input id="ewNotes" class="input" placeholder="e.g. 2nd floor DB, AC trips on startup" />
+          </label>
+        </div>
+        <div id="ewPriceSummary" class="card" style="background:var(--elevated);"></div>
+        <button class="btn btn-primary" onclick="addElectricalWizardToCart()">Add Configured Service to BOB Cart</button>
+      </div>
+    </div>
+  </div>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="shared.js"></script>
+  <script src="electrical.js"></script>
   <script>
     applyBobTheme(getBobTheme());
 
@@ -389,6 +427,7 @@
         startOtp: String(Math.floor(1000 + Math.random() * 9000)),
         partner: null,
         broadcastedWorkerIds: broadcastIds,
+        electricalMeta: (cart.find((c) => c.electricalMeta) || {}).electricalMeta || null,
         createdAt: new Date().toISOString(),
       };
 
@@ -441,8 +480,164 @@
                 <span>Slot: ${b.timeSlot} • Total: <strong>₹${b.totalInr}</strong></span>
                 <span>Worker: <strong>${b.partner ? b.partner.name : (b.broadcastedWorkerIds?.length ? 'Auto-Broadcasted' : 'Awaiting Admin Dispatch')}</strong> • Start OTP: <strong>${b.startOtp}</strong></span>
               </div>
+              ${b.electricalMeta ? `
+                <div class="muted" style="margin-top:6px; padding-top:6px; border-top:1px dashed var(--border);">
+                  <strong>Electrical:</strong> ${b.electricalMeta.propertyTypeName} • Lvl ${b.electricalMeta.requiredSkillLevel}+ • ${b.electricalMeta.equipmentName}
+                  ${b.electricalMeta.quotationSubmitted ? `
+                    <div style="margin-top:4px;">
+                      <strong>Site Quote:</strong> Labour ₹${b.electricalMeta.quotedLabourInr || 0} + Material ₹${b.electricalMeta.quotedMaterialInr || 0} = <strong>₹${Number(b.electricalMeta.quotedLabourInr || 0) + Number(b.electricalMeta.quotedMaterialInr || 0)}</strong>
+                      ${b.electricalMeta.quotationApproved
+                        ? '<span class="badge" style="margin-left:6px;">QUOTE APPROVED</span>'
+                        : `<button class="btn btn-primary btn-sm" style="margin-left:8px;" onclick="approveWebQuote('${b.id}')">Approve Quote</button>`}
+                    </div>
+                  ` : (b.electricalMeta.requiresSiteQuote ? '<br/><em>Pending Site Inspection & Quote</em>' : '')}
+                </div>
+              ` : ''}
             </div>
           `).join('');
+    }
+
+    async function approveWebQuote(bookingId) {
+      const bookings = getBookings().map((b) => {
+        if (b.id !== bookingId || !b.electricalMeta) return b;
+        const m = { ...b.electricalMeta, quotationApproved: true };
+        const qTotal = Number(m.quotedLabourInr || 0) + Number(m.quotedMaterialInr || 0);
+        return { ...b, electricalMeta: m, totalInr: Math.max(Number(b.totalInr || 0), qTotal) };
+      });
+      saveBookings(bookings);
+      try {
+        await apiFetch(`/api/bookings/${bookingId}/quote`, {
+          method: 'POST',
+          body: JSON.stringify({ quotationApproved: true }),
+        });
+      } catch {}
+      renderTracker();
+    }
+
+    function openElectricalWizard() {
+      document.getElementById('ewProperty').innerHTML = BOB_ELEC_PROPERTIES
+        .map((p) => `<option value="${p.id}">${p.name} (${p.sector})</option>`)
+        .join('');
+      renderEwFamilies();
+      document.getElementById('electricalModal').classList.add('open');
+    }
+
+    function closeElectricalWizard() {
+      document.getElementById('electricalModal').classList.remove('open');
+    }
+
+    function renderEwFamilies() {
+      const q = (document.getElementById('ewSearch').value || '').trim().toLowerCase();
+      const fams = getElecCatalog().filter((f) => {
+        if (f.isActive === false) return false;
+        if (!q) return true;
+        return f.name.toLowerCase().includes(q) || f.eq.some((e) => e.name.toLowerCase().includes(q));
+      });
+      document.getElementById('ewFamily').innerHTML = fams
+        .map((f) => `<option value="${f.id}">F${String(f.num).padStart(2, '0')} — ${f.name}</option>`)
+        .join('');
+      renderEwEquipment();
+    }
+
+    function renderEwEquipment() {
+      const famId = document.getElementById('ewFamily').value;
+      const fam = getElecCatalog().find((f) => f.id === famId);
+      const eqs = fam ? fam.eq.filter((e) => e.isActive !== false) : [];
+      document.getElementById('ewEquipment').innerHTML = eqs
+        .map((e) => `<option value="${e.id}">${e.name}</option>`)
+        .join('');
+      renderEwDetails();
+    }
+
+    function renderEwDetails() {
+      const famId = document.getElementById('ewFamily').value;
+      const eqId = document.getElementById('ewEquipment').value;
+      const fam = getElecCatalog().find((f) => f.id === famId);
+      const eq = fam && fam.eq.find((e) => e.id === eqId);
+      if (!eq) return;
+
+      document.getElementById('ewAction').innerHTML = (eq.actions || ['Install'])
+        .map((a) => `<option value="${a}">${a}</option>`)
+        .join('');
+
+      document.getElementById('ewSpecsBox').innerHTML = (eq.attrs || []).map((attrId) => {
+        const def = BOB_ELEC_ATTRIBUTES[attrId];
+        if (!def) return '';
+        const opts = def.noUnknown ? def.options : [...def.options, DONT_KNOW_OPT];
+        return `<label style="font-size:0.84rem; font-weight:700;">${def.label}
+          <select class="ew-spec-select" data-label="${def.label}" onchange="updateEwSummary()">
+            ${opts.map((o) => `<option value="${o}">${o}</option>`).join('')}
+          </select>
+        </label>`;
+      }).join('');
+      updateEwSummary();
+    }
+
+    function getCurrentEwState() {
+      const propId = document.getElementById('ewProperty').value;
+      const prop = BOB_ELEC_PROPERTIES.find((p) => p.id === propId) || BOB_ELEC_PROPERTIES[0];
+      const famId = document.getElementById('ewFamily').value;
+      const eqId = document.getElementById('ewEquipment').value;
+      const fam = getElecCatalog().find((f) => f.id === famId);
+      const eq = fam && fam.eq.find((e) => e.id === eqId);
+      const action = document.getElementById('ewAction').value;
+      const qty = Math.max(1, Number(document.getElementById('ewQty').value || 1));
+      const notes = document.getElementById('ewNotes').value.trim();
+      const specs = {};
+      let hasUnknown = false;
+      document.querySelectorAll('.ew-spec-select').forEach((sel) => {
+        specs[sel.dataset.label] = sel.value;
+        if (sel.value === DONT_KNOW_OPT) hasUnknown = true;
+      });
+      const isQuote = eq && (eq.pricing === 'inspectionQuote' || hasUnknown);
+      const upfront = !eq ? 0 : (isQuote ? eq.base : (eq.pricing === 'fixed' ? eq.base : eq.base + eq.unit * qty));
+      return { prop, fam, eq, action, qty, notes, specs, hasUnknown, isQuote, upfront };
+    }
+
+    function updateEwSummary() {
+      const s = getCurrentEwState();
+      if (!s.eq) return;
+      document.getElementById('ewPriceSummary').innerHTML = `
+        <strong>${s.isQuote ? 'Model C: Site Inspection & Quote' : (s.eq.pricing === 'fixed' ? 'Model A: Fixed Rate' : 'Model B: Unit-Based Estimate')}</strong>
+        <div class="muted" style="margin-top:4px;">
+          Gate: Electrical Level ${s.eq.skill}+ Verified Partner • Estimate / Survey Fee: <strong>₹${s.upfront}</strong>
+          ${s.hasUnknown ? '<br/><em>Marked "I don\'t know" — engineer will measure & submit quote on site.</em>' : ''}
+        </div>`;
+    }
+
+    function addElectricalWizardToCart() {
+      const s = getCurrentEwState();
+      if (!s.fam || !s.eq) return;
+      const meta = {
+        propertyTypeId: s.prop.id,
+        propertyTypeName: s.prop.name,
+        propertySector: s.prop.sector,
+        familyId: s.fam.id,
+        familyName: s.fam.name,
+        equipmentId: s.eq.id,
+        equipmentName: s.eq.name,
+        action: s.action,
+        selectedSpecs: s.specs,
+        quantity: s.qty,
+        unitLabel: s.eq.label,
+        siteNotes: s.notes,
+        pricingModel: s.isQuote ? 'inspectionQuote' : s.eq.pricing,
+        requiredSkillLevel: Math.max(s.eq.skill || 1, s.fam.minSkill || 1),
+        requiresSiteQuote: s.isQuote,
+      };
+      cart.push({
+        service: {
+          id: `elec_${s.eq.id}_${Date.now() % 10000}`,
+          categoryId: 'electrician',
+          title: `${s.eq.name} — ${s.action}`,
+          subtitle: `${s.prop.name} • Qty ${s.qty} ${s.eq.label}`,
+          priceInr: s.upfront,
+        },
+        quantity: 1,
+        electricalMeta: meta,
+      });
+      closeElectricalWizard();
+      renderCart();
     }
 
     let custPendingOtp = null;

@@ -223,7 +223,7 @@ const DEFAULT_WORKERS = [
   {
     id: 'p_ramesh',
     name: 'Ramesh Verma',
-    specialty: 'Senior AC, Electrical & Appliance Technician',
+    specialty: 'Senior AC, Electrical & Panel Technician (Lvl 4)',
     categories: ['ac_appliance', 'electrician', 'plumber'],
     rating: 4.92,
     phone: '+91 98111 22334',
@@ -234,6 +234,60 @@ const DEFAULT_WORKERS = [
     isVerified: true,
     isBlocked: false,
     approvalStatus: 'approved',
+    electricalMaxLevel: 4,
+    electricalSkillGrants: {
+      level_1: 'approved',
+      level_2: 'approved',
+      level_3: 'approved',
+      level_4: 'approved',
+    },
+  },
+  {
+    id: 'p_karthik',
+    name: 'Karthik Reddy',
+    specialty: 'EV Charger, Solar PV & Earthing Specialist (Lvl 7)',
+    categories: ['electrician'],
+    rating: 4.94,
+    phone: '+91 98555 66778',
+    city: 'Bengaluru',
+    address: 'Jayanagar 4th Block, 11th Main, Bangalore',
+    isOnline: true,
+    adminPaused: false,
+    isVerified: true,
+    isBlocked: false,
+    approvalStatus: 'approved',
+    electricalMaxLevel: 7,
+    electricalSkillGrants: {
+      level_1: 'approved',
+      level_2: 'approved',
+      level_4: 'approved',
+      level_6: 'approved',
+      level_7: 'approved',
+    },
+  },
+  {
+    id: 'p_suresh',
+    name: 'Suresh Gowda',
+    specialty: 'HT/LT Substation, Industrial & Commercial Contractor (Lvl 10)',
+    categories: ['electrician', 'renovation'],
+    rating: 4.96,
+    phone: '+91 98666 77889',
+    city: 'Bengaluru',
+    address: 'Peenya Industrial Area Phase 2, Bangalore',
+    isOnline: true,
+    adminPaused: false,
+    isVerified: true,
+    isBlocked: false,
+    approvalStatus: 'approved',
+    electricalMaxLevel: 10,
+    electricalSkillGrants: {
+      level_1: 'approved',
+      level_4: 'approved',
+      level_6: 'approved',
+      level_8: 'approved',
+      level_9: 'approved',
+      level_10: 'approved',
+    },
   },
   {
     id: 'p_mahesh',
@@ -398,6 +452,7 @@ function workerMatchesKeywords(w, query) {
     w.address,
     alias,
     (w.categories || []).join(' '),
+    w.electricalMaxLevel ? `electrical level ${w.electricalMaxLevel}` : '',
     w.isBlocked ? 'blocked' : '',
     w.adminPaused ? 'paused offline' : '',
     w.isOnline ? 'online' : 'offline',
@@ -425,7 +480,15 @@ function saveAuthUser(user) {
 
 function matchBroadcastWorkers(workers, items) {
   const cats = new Set(items.map((i) => i.service.categoryId));
+  let reqLvl = 0;
+  for (const item of items) {
+    const lvl = (item.electricalMeta && item.electricalMeta.requiredSkillLevel) || 0;
+    if (lvl > reqLvl) reqLvl = lvl;
+  }
   const online = workers.filter((w) => w.isOnline && canWorkerWork(w));
+  if (reqLvl > 0 && typeof workerCanHandleElectricalLevel === 'function') {
+    return online.filter((w) => workerCanHandleElectricalLevel(w, reqLvl)).map((w) => w.id);
+  }
   const matched = online.filter((w) =>
     (w.categories || []).some((c) => cats.has(c))
   );

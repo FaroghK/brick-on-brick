@@ -75,6 +75,14 @@
             </div>
             <div id="ordersList"></div>
           </div>
+
+          <div class="card" style="margin-top:16px;">
+            <div class="row-between" style="margin-bottom:10px;">
+              <h2 style="margin:0; font-size:1.1rem;">Dynamic Electrical Catalogue (30 Families)</h2>
+              <input id="elecCatSearch" class="input" placeholder="Search family or rate..." style="width:220px;" oninput="renderElectricalAdmin()" />
+            </div>
+            <div id="elecAdminList"></div>
+          </div>
         </section>
 
         <aside>
@@ -123,6 +131,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="shared.js"></script>
+  <script src="electrical.js"></script>
   <script>
     applyBobTheme(getBobTheme());
     let bookingsCache = [];
@@ -215,6 +224,7 @@
       renderOrders();
       renderWorkers();
       renderWorkersMap();
+      renderElectricalAdmin();
     }
 
     function renderDispatchSwitch() {
@@ -292,7 +302,13 @@
     async function assignWorker(bookingId) {
       const workerId = document.getElementById(`assign_${bookingId}`).value;
       const worker = workersCache.find((w) => w.id === workerId);
-      if (!worker) return;
+      const booking = bookingsCache.find((b) => b.id === bookingId);
+      if (!worker || !booking) return;
+      const reqLvl = requiredElectricalLevelOfBooking(booking);
+      if (reqLvl > 0 && !workerCanHandleElectricalLevel(worker, reqLvl)) {
+        alert(`${worker.name} is not approved for Electrical Level ${reqLvl}+ work.`);
+        return;
+      }
 
       bookingsCache = bookingsCache.map((b) =>
         b.id === bookingId ? { ...b, partner: worker, status: 'assigned' } : b
@@ -381,10 +397,65 @@
                   ${w.approvalStatus === 'approved' && !w.isBlocked ? `<button class="btn btn-sm" onclick="togglePauseWorker('${w.id}')">${w.adminPaused ? 'Resume (Allow Online)' : 'Pause / Force Offline'}</button>` : ''}
                   <button class="btn btn-sm" onclick="toggleBlockWorker('${w.id}')">${w.isBlocked ? 'Unblock' : 'Block'}</button>
                   <button class="btn btn-danger btn-sm" onclick="removeWorker('${w.id}')">Remove</button>
+                  ${(w.categories || []).includes('electrician') || w.electricalMaxLevel ? `<button class="btn btn-sm" onclick="grantWorkerElecLevel('${w.id}')">Lvl ${w.electricalMaxLevel || 0} Skills</button>` : ''}
                 </div>
               </div>
             `;
           }).join('');
+    }
+
+    async function grantWorkerElecLevel(id) {
+      const lvl = Number(prompt('Approve up to Electrical Skill Level (1-10) for this worker:', '4'));
+      if (!lvl || lvl < 1 || lvl > 10) return;
+      const grants = {};
+      for (let i = 1; i <= lvl; i += 1) grants[`level_${i}`] = 'approved';
+      workersCache = workersCache.map((w) => w.id === id ? { ...w, electricalMaxLevel: lvl, electricalSkillGrants: grants } : w);
+      saveWorkers(workersCache);
+      renderWorkers();
+      try {
+        await apiFetch(`/api/workers/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ electricalMaxLevel: lvl, electricalSkillGrants: grants }),
+        });
+      } catch {}
+    }
+
+    function renderElectricalAdmin() {
+      const q = (document.getElementById('elecCatSearch')?.value || '').trim().toLowerCase();
+      const fams = getElecCatalog().filter((f) => !q || f.name.toLowerCase().includes(q));
+      const box = document.getElementById('elecAdminList');
+      if (!box) return;
+      box.innerHTML = fams.slice(0, 12).map((f) => `
+        <div class="card" style="margin-bottom:8px; background:var(--elevated);">
+          <div class="row-between">
+            <div><strong>F${String(f.num).padStart(2, '0')} • ${f.name}</strong><div class="muted">${f.eq.length} subcategories • Min Skill Lvl ${f.minSkill}</div></div>
+            <button class="btn btn-sm" onclick="toggleElecFam('${f.id}')">${f.isActive === false ? 'Enable' : 'Active ✓'}</button>
+          </div>
+          <div style="margin-top:6px;">
+            ${f.eq.map((e) => `<div class="row-between muted" style="font-size:0.8rem; padding:3px 0;">
+              <span>${e.name}</span>
+              <span>₹${e.base}${e.unit ? ' + ₹' + e.unit + '/' + e.label : ''} <button class="btn btn-sm" onclick="editElecRate('${f.id}','${e.id}')">Edit ₹</button></span>
+            </div>`).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function toggleElecFam(famId) {
+      const next = getElecCatalog().map((f) => f.id === famId ? { ...f, isActive: f.isActive === false } : f);
+      saveElecCatalog(next);
+      renderElectricalAdmin();
+    }
+
+    function editElecRate(famId, eqId) {
+      const base = Number(prompt('Enter Base / Visit Fee (₹):'));
+      if (Number.isNaN(base)) return;
+      const next = getElecCatalog().map((f) => f.id !== famId ? f : {
+        ...f,
+        eq: f.eq.map((e) => e.id === eqId ? { ...e, base } : e),
+      });
+      saveElecCatalog(next);
+      renderElectricalAdmin();
     }
 
     async function togglePauseWorker(id) {
