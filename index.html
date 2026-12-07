@@ -51,7 +51,7 @@
       <button class="chip active" onclick="setDivision('all', this)">All Services</button>
       <button class="chip" onclick="setDivision('construction', this)">Construction & Renovation</button>
       <button class="chip" onclick="setDivision('home', this)">Home Services</button>
-      <button class="chip" style="border-color:var(--accent); color:var(--accent); font-weight:800;" onclick="openElectricalWizard()">Master Electrical (60 Families • Products & Packages)</button>
+      <button class="chip" style="border-color:var(--accent); color:var(--accent); font-weight:800;" onclick="openElectricalWizard()">Electrical, Solar & Wiring</button>
     </div>
 
     <div class="tabs" id="categoryTabs"></div>
@@ -161,50 +161,50 @@
   <div class="modal-backdrop" id="electricalModal">
     <div class="modal-card" style="max-width:720px;">
       <div class="row-between">
-        <h3 style="margin:0;">BOB Master Electrical Studio (60 Families • Products & Packages)</h3>
+        <h3 style="margin:0;">Book Electrical, Solar &amp; Wiring</h3>
         <button class="btn btn-sm" onclick="closeElectricalWizard()">Close</button>
       </div>
-      <div class="muted" style="margin-top:4px;">Browse all 60 families, order separate materials (D1-D9), or book Combo Packages</div>
+      <div class="muted" style="margin-top:4px;">Pick a service, choose a combo pack, or order parts separately — skip any technical detail if you're unsure.</div>
       <div style="display:grid; gap:10px; margin-top:12px;">
-        <label style="font-size:0.84rem; font-weight:700;">1. Property Type (15 Contexts)
+        <label style="font-size:0.84rem; font-weight:700;">1. Where is the work?
           <select id="ewProperty" onchange="renderEwFamilies()"></select>
         </label>
-        <label style="font-size:0.84rem; font-weight:700;">2. Electrical Family (Search 60 Families)
-          <input id="ewSearch" class="input" placeholder="Search MCB, MCCB, 8-way DB, APFC, VFD, Solar, EV, Earthing..." oninput="renderEwFamilies()" style="margin:4px 0;" />
+        <label style="font-size:0.84rem; font-weight:700;">2. What area do you need help with?
+          <input id="ewSearch" class="input" placeholder="Search fan, switch, MCB, wiring, inverter, solar..." oninput="renderEwFamilies()" style="margin:4px 0;" />
           <select id="ewFamily" onchange="renderEwEquipment()"></select>
         </label>
-        <label style="font-size:0.84rem; font-weight:700;">3. Equipment / Subcategory
+        <label style="font-size:0.84rem; font-weight:700;">3. Exact Service or Item
           <select id="ewEquipment" onchange="renderEwDetails()"></select>
         </label>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-          <label style="font-size:0.84rem; font-weight:700;">4. Required Action
+          <label style="font-size:0.84rem; font-weight:700;">4. What do you want done?
             <select id="ewAction" onchange="updateEwSummary()"></select>
           </label>
-          <label style="font-size:0.84rem; font-weight:700;">5. Material Supply Mode
+          <label style="font-size:0.84rem; font-weight:700;">5. Who brings spare parts?
             <select id="ewSupplyMode" onchange="updateEwSummary()"></select>
           </label>
         </div>
         <div id="ewSpecsBox" style="display:grid; gap:8px;"></div>
         <div style="display:grid; grid-template-columns:130px 1fr; gap:8px;">
-          <label style="font-size:0.84rem; font-weight:700;">Qty / Units
+          <label style="font-size:0.84rem; font-weight:700;">How many?
             <input id="ewQty" class="input" type="number" min="1" value="1" oninput="updateEwSummary()" />
           </label>
-          <label style="font-size:0.84rem; font-weight:700;">Floor / Access / Issue Notes
-            <input id="ewNotes" class="input" placeholder="e.g. 2nd floor DB, AC trips on startup" />
+          <label style="font-size:0.84rem; font-weight:700;">Brief Note (Optional)
+            <input id="ewNotes" class="input" placeholder="e.g. Hall fan not working, kitchen MCB trips" />
           </label>
         </div>
         <div id="ewPriceSummary" class="card" style="background:var(--elevated);"></div>
-        <button class="btn btn-primary" onclick="addElectricalWizardToCart()">Add Configured Service to BOB Cart</button>
+        <button class="btn btn-primary" onclick="addElectricalWizardToCart()">Add Service to BOB Cart</button>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; border-top:1px solid var(--border); padding-top:10px;">
           <div>
-            <strong style="font-size:0.84rem;">Or Add Separate Material (D1-D9):</strong>
+            <strong style="font-size:0.84rem;">Or Buy Spare Parts Separately:</strong>
             <select id="ewProductSel" style="margin:6px 0;"></select>
-            <button class="btn btn-sm" style="width:100%;" onclick="addElecProductToCartWeb()">+ Add Product Only</button>
+            <button class="btn btn-sm" style="width:100%;" onclick="addElecProductToCartWeb()">+ Add Part</button>
           </div>
           <div>
-            <strong style="font-size:0.84rem;">Or Book Combo Package (H5):</strong>
+            <strong style="font-size:0.84rem;">Or Pick a Combo Pack:</strong>
             <select id="ewPackageSel" style="margin:6px 0;"></select>
-            <button class="btn btn-sm" style="width:100%;" onclick="addElecPkgToCartWeb()">+ Add Package</button>
+            <button class="btn btn-sm" style="width:100%;" onclick="addElecPkgToCartWeb()">+ Add Pack</button>
           </div>
         </div>
       </div>
